@@ -20,6 +20,12 @@ import {
     OutputQualityProcessor,
     ToolResultManager,
 } from './processors';
+import {
+    ContextWindowGuardrail,
+    FalseNegativeGuardrail,
+    FalsePositiveGuardrail,
+    OutputQualityVerificationGuardrail,
+} from './guardrails';
 
 // Feature flag: Enable scorers only in local dev
 const IS_LOCAL_DEV = process.env.LOCAL_DEV === 'true';
@@ -34,6 +40,12 @@ const PROVIDER_NAME = process.env.LLM_PROVIDER_NAME || 'TC-Ollama';
 const toolResultManager = new ToolResultManager();
 const outputQualityProcessor = new OutputQualityProcessor();
 
+// Guardrails (deterministic; no extra LLM calls, so no added model/latency cost).
+const contextWindowGuardrail = new ContextWindowGuardrail();
+const outputQualityVerificationGuardrail = new OutputQualityVerificationGuardrail();
+const falseNegativeGuardrail = new FalseNegativeGuardrail();
+const falsePositiveGuardrail = new FalsePositiveGuardrail();
+
 export const requirementAnalyzerAgent = new Agent({
     id: 'requirement-analyzer-agent',
     name: 'Requirement Analyzer',
@@ -46,14 +58,21 @@ export const requirementAnalyzerAgent = new Agent({
     memory: IS_LOCAL_DEV ? requirementAnalyzerAgentMemory : undefined,
     scorers: IS_LOCAL_DEV ? {} : undefined,
     defaultOptions,
-    // Input processors run before each LLM step
+    // Input processors run before each LLM step.
+    // Order: dedup tool results first, then enforce the context-window budget.
     inputProcessors: [
         // new RequirementAnalyzerInputStepProcessor(MAX_STEPS),
         toolResultManager,
+        contextWindowGuardrail,
     ],
-    // Output processors
+    // Output processors form a guardrail cascade on the conclusion step:
+    //   1. empty-response check, 2. report schema/quality, 3. false-negative,
+    //   4. false-positive. The first that finds a problem requests a retry.
     outputProcessors: [
         outputQualityProcessor,
+        outputQualityVerificationGuardrail,
+        falseNegativeGuardrail,
+        falsePositiveGuardrail,
     ],
     maxProcessorRetries: 2, // Max retries for processors before failing the agent run
     // Error processors handle API failures with retry

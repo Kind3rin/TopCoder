@@ -65,7 +65,7 @@ const isTaskComplete: StreamIsTaskCompleteConfig = {
 };
 
 export const defaultOptions: NonNullable<ConstructorParameters<typeof Agent>[0]['defaultOptions']> = {
-    activeTools: ['submission_search', 'submission_read'],
+    activeTools: ['submission_search', 'submission_read', 'suggest_searches', 'verify_evidence'],
     maxSteps: MAX_STEPS,
     onIterationComplete,
     onFinish,

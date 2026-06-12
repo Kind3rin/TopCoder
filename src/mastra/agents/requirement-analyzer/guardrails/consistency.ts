@@ -1,0 +1,80 @@
+/**
+ * Result Consistency Guardrail (Major Requirement #4).
+ *
+ * Goal: the same requirement + same codebase yields the same coverage score
+ * within a configurable tolerance across repeated runs.
+ *
+ * Two complementary mechanisms:
+ *  1. Determinism at the source — the model is configured with temperature 0
+ *     and a fixed seed (see `providers/ollama.ts`), removing sampling jitter.
+ *  2. Score canonicalization — minor wording/score drift is absorbed by
+ *     quantizing the coverage score to a fixed grid and deriving a stable
+ *     verdict, so two near-identical runs collapse to the identical result.
+ *
+ * This module hosts the pure, unit-tested canonicalization used by the scoring
+ * layer and by consistency tests.
+ */
+
+import type { ConsistencyGuardrailConfig, ParsedVerdict, Verdict } from './types';
+import { consistencyConfig } from './config';
+import { quantizeScore, scoresAgree, scoreToVerdict } from './verdict';
+
+export interface CanonicalResult {
+  verdict: Verdict;
+  score: number;
+}
+
+/**
+ * Canonicalize a parsed verdict into a stable (verdict, score) pair. When an
+ * explicit verdict and a score are both present but disagree on band, the
+ * explicit verdict is kept and the score is clamped into that verdict's band so
+ * the pair is internally consistent and reproducible.
+ */
+export function canonicalizeResult(
+  parsed: ParsedVerdict,
+  config: ConsistencyGuardrailConfig = consistencyConfig,
+): CanonicalResult {
+  const rawScore = parsed.score ?? defaultScoreForVerdict(parsed.verdict);
+  const quantized = quantizeScore(rawScore, config.scoreQuantum);
+
+  if (parsed.explicit && parsed.verdict !== 'unknown') {
+    return { verdict: parsed.verdict, score: clampToBand(parsed.verdict, quantized) };
+  }
+  return { verdict: scoreToVerdict(quantized), score: quantized };
+}
+
+/** Whether two runs are consistent: same verdict and score within tolerance. */
+export function resultsAreConsistent(
+  a: CanonicalResult,
+  b: CanonicalResult,
+  config: ConsistencyGuardrailConfig = consistencyConfig,
+): boolean {
+  return a.verdict === b.verdict && scoresAgree(a.score, b.score, config.scoreTolerance);
+}
+
+function defaultScoreForVerdict(verdict: Verdict): number {
+  switch (verdict) {
+    case 'covered':
+      return 0.85;
+    case 'partial':
+      return 0.5;
+    case 'missing':
+      return 0.1;
+    default:
+      return 0;
+  }
+}
+
+/** Clamp a score into the band implied by an explicit verdict. */
+function clampToBand(verdict: Verdict, score: number): number {
+  switch (verdict) {
+    case 'covered':
+      return Math.max(0.7, score);
+    case 'partial':
+      return Math.min(0.69, Math.max(0.3, score));
+    case 'missing':
+      return Math.min(0.29, score);
+    default:
+      return score;
+  }
+}

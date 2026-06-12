@@ -10,10 +10,13 @@ const ollamaProvider = createOllama({
 });
 
 export const OLLAMA_REVIEW_DEFAULT_OPTIONS: Partial<Options> = {
-  // Near-deterministic behavior for consistent, schema-friendly review output.
-  temperature: 0.1,
-  top_k: 40,
-  top_p: 0.9,
+  // Result Consistency guardrail (Major #4): greedy decoding + a fixed seed make
+  // the model deterministic, so the same requirement + same codebase yields the
+  // same coverage score across repeated runs. Override SEED via env if needed.
+  temperature: 0,
+  top_k: 1,
+  top_p: 1,
+  seed: process.env.LLM_SEED ? parseInt(process.env.LLM_SEED, 10) : 42,
 
   // Reduce repeated phrasing across long multi-question audits.
   repeat_penalty: 1.1,
