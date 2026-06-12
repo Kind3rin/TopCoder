@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build output / Mastra bundler artifacts
+dist/
+.mastra/output/
+.mastra/.build/
+
+# Local LibSQL stores generated at runtime (root-level).
+# NOTE: curated trace artifacts under src/mastra/public/*.db ARE committed as deliverables.
+/*.db
+/*.db-*
+review-workspace-vector-store.db*
+requirement-analyzer-memory.db*
+ai-review-libsql-storage.db*
+
+# Logs / OS
+*.log
+.DS_Store
+
+# Env overrides (a committed .env with safe local-dev defaults is kept)
+.env.local
