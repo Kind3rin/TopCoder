@@ -4,6 +4,11 @@ A tight, reviewer-focused screencast proving the guardrails work, retry, and
 handle errors. Record at 1080p; show the terminal large enough to read. Times
 are budgets — aim to finish under 5:00.
 
+> **Recording without voice-over?** Use the on-screen-caption workflow instead:
+> follow [`video-demo/HOW-TO-RECORD.md`](./video-demo/HOW-TO-RECORD.md) and show
+> the ready-made caption cards in [`video-demo/CAPTIONS.txt`](./video-demo/CAPTIONS.txt)
+> before each command. This file is the narrated version of the same flow.
+
 > Tooling note: use `pnpm` (or `corepack pnpm`) for every command. The repo is
 > already installed; if not, run `pnpm install` before recording.
 

@@ -1,0 +1,124 @@
+============================================================
+ VALIDATION VIDEO — ON-SCREEN CAPTIONS (no voice-over)
+============================================================
+How to use this file:
+ 1. Open it in Notepad, press F11 / maximize so it fills the screen.
+ 2. Show a caption block for ~3 seconds, then switch to the terminal
+    and run the command shown under it.
+ 3. When the command finishes, come back here, scroll to the next
+    caption, and repeat.
+ Tip: increase Notepad font (View > Font) so it is readable on video.
+ Tip: scroll so ONLY the current caption block is visible.
+============================================================
+
+
+[ CAPTION 1 — INTRO ]  (~5s, then show architecture.md briefly)
+
+   TC Requirement Analyzer — Guardrails
+   Built on the Mastra Processor API.
+
+   4 major guardrails (deterministic, no 2nd LLM):
+     1) False-Negative minimization
+     2) False-Positive prevention
+     3) Output-Quality verification
+     4) Result Consistency
+   + Context-window management + 2 smart tools
+
+
+------------------------------------------------------------
+[ CAPTION 2 — ALL TESTS GREEN ]
+
+   67 deterministic tests — no Ollama needed.
+   They run the REAL processor adapters.
+
+   Command:
+     corepack pnpm test:guardrails
+
+   >> Watch for:  # pass 67   # fail 0
+
+
+------------------------------------------------------------
+[ CAPTION 2b — REPRODUCIBLE TRACE DB ]
+
+   Replays the real test-data reports into a
+   committed LibSQL trace DB.
+
+   Command:
+     corepack pnpm exec tsx scripts/generate-guardrail-traces.ts
+
+   >> Watch for:
+      [false-negative] ... fn_retries=3  fp_blocks=1
+      [false-positive] ... fp_blocks=1
+
+
+------------------------------------------------------------
+[ CAPTION 3 — THE TWO REAL PRODUCTION FAILURES ]
+
+   REQ_06: COVERED @0.95 with ZERO reads  -> FP guardrail blocks it
+   REQ_15: MISSING with ZERO reads, never opened /docs/agents.md
+           -> FN guardrail names that exact file in its retry
+
+   Command:
+     corepack pnpm exec tsx --test tests/guardrails/real-data.test.ts
+
+
+------------------------------------------------------------
+[ CAPTION 4 — SPEC REQ2: SYMBOL CHECK + STUB DETECTION ]
+
+   - Cited AST symbols must exist in the index
+   - The code must really DO what is claimed (stub detection)
+   - And we do NOT over-trigger on real symbols
+
+   Command:
+     corepack pnpm exec tsx --test tests/guardrails/evidence.test.ts
+
+   >> Watch for the passing tests:
+      "a cited symbol absent from the AST index is flagged"
+      "a positive verdict grounded in a stub is flagged"
+      "a real cited symbol (REQ_09-style) is NOT flagged"
+
+
+------------------------------------------------------------
+[ CAPTION 5 — NO INFINITE LOOPS (TERMINATION) ]
+
+   Drives the REAL processor cascade and proves:
+     - each guardrail aborts on an unsafe conclusion
+     - it STOPS once maxRetries is reached
+     - empty workspace -> steps aside (no dead loop)
+
+   Command:
+     corepack pnpm exec tsx --test tests/guardrails/processor-cascade.test.ts
+
+
+------------------------------------------------------------
+[ CAPTION 6 — LIVE RETRY IN MASTRA STUDIO ]
+
+   Live on Ollama / qwen3:4b-instruct.
+
+   Start the server (leave it running):
+     corepack pnpm dev
+
+   Open:  http://localhost:3000/studio
+   Go to: Agents > requirement-analyzer-agent > Chat > New
+   Paste: video-demo/REQ_06-false-positive.json  (the whole file)
+
+   >> Watch the run timeline:
+      - conclusion step is ABORTED by the guardrail
+      - log shows [false-positive-guardrail] asking for real reads
+      - the agent does submission_read and re-concludes with evidence
+
+
+------------------------------------------------------------
+[ CAPTION 7 — CLOSE ]
+
+   4 major guardrails — wired, tested, single model end-to-end.
+   Context window capped at MAX_CONTEXT_SIZE (43960).
+   67 green tests + a committed trace DB.
+
+   Details: README.md / Validation.md / architecture.md
+   Thanks for reviewing.
+
+
+============================================================
+ END — stop the recording here (Win + Alt + R)
+============================================================
