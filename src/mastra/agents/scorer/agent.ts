@@ -9,9 +9,11 @@ import { Agent } from '@mastra/core/agent';
 import { APIErrorProcessor, createModel } from '../../../utils';
 import { SCORER_AGENT_INSTRUCTIONS, ScorerSchema } from './instructions';
 
-// Model configuration - override via SCORER_LLM_MODEL_NAME env var
-const DEFAULT_MODEL = 'qwen3.5:9b';
-const MODEL_ID = process.env.SCORER_LLM_MODEL_NAME || DEFAULT_MODEL;
+// Model configuration - single model across the system (qwen3:4b-instruct).
+// Override via SCORER_LLM_MODEL_NAME, else fall back to the shared LLM_MODEL_NAME.
+const DEFAULT_MODEL = 'qwen3:4b-instruct';
+const MODEL_ID =
+    process.env.SCORER_LLM_MODEL_NAME || process.env.LLM_MODEL_NAME || DEFAULT_MODEL;
 const PROVIDER_NAME = process.env.LLM_PROVIDER_NAME || 'TC-Ollama';
 
 export const scorerAgent = new Agent({

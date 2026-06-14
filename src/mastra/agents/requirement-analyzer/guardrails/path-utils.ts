@@ -90,11 +90,15 @@ export function normalizePath(raw: string): string {
     .replace(/^[`'"*]+/, '')
     .replace(/[`'"*]+$/, '')
     .trim();
+  // Normalize Windows separators so paths read on win32 (`a\b\c.ts`) compare
+  // equal to citations written with POSIX slashes (`a/b/c.ts`).
+  p = p.replace(/\\/g, '/');
   // Strip a trailing markdown link artefact or punctuation.
   p = p.replace(/[).,;]+$/, '').trim();
   // Drop a symbol selector: "file.ts:symbolName" -> "file.ts".
+  // (Skip a leading drive letter like "C:/..." which is a path, not a selector.)
   const colon = p.indexOf(':');
-  if (colon > 0 && !/^[a-zA-Z]:[\\/]/.test(p)) {
+  if (colon > 0 && !/^[a-zA-Z]:\//.test(p)) {
     // Only treat as a symbol selector when the part after ':' is not a path.
     const after = p.slice(colon + 1);
     if (!after.includes('/') && !after.includes('.')) {

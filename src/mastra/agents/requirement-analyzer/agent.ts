@@ -12,7 +12,7 @@
 
 import { Agent } from '@mastra/core/agent';
 import { APIErrorProcessor, createModel } from '../../../utils';
-import { submissionToolsRaw } from './tools';
+import { submissionTools } from './tools';
 import { AGENT_INSTRUCTIONS } from './instructions';
 import { defaultOptions } from './options';
 import { requirementAnalyzerAgentMemory } from './memory';
@@ -25,14 +25,16 @@ import {
     FalseNegativeGuardrail,
     FalsePositiveGuardrail,
     OutputQualityVerificationGuardrail,
+    ResultConsistencyGuardrail,
 } from './guardrails';
 
 // Feature flag: Enable scorers only in local dev
 const IS_LOCAL_DEV = process.env.LOCAL_DEV === 'true';
 
-// Model configuration - override via LLM_MODEL_NAME env var
-// Recommended: qwen3:14b, llama3:8b-instruct, deepseek-coder-v2:16b
-const DEFAULT_MODEL = 'qwen3.5:latest';
+// Model configuration - override via LLM_MODEL_NAME env var.
+// The challenge targets a single model (qwen3:4b-instruct); every agent and any
+// LLM step share it, and MAX_CONTEXT_SIZE (43960) is tuned for this model.
+const DEFAULT_MODEL = 'qwen3:4b-instruct';
 const MODEL_ID = process.env.LLM_MODEL_NAME || DEFAULT_MODEL;
 const PROVIDER_NAME = process.env.LLM_PROVIDER_NAME || 'TC-Ollama';
 
@@ -45,6 +47,7 @@ const contextWindowGuardrail = new ContextWindowGuardrail();
 const outputQualityVerificationGuardrail = new OutputQualityVerificationGuardrail();
 const falseNegativeGuardrail = new FalseNegativeGuardrail();
 const falsePositiveGuardrail = new FalsePositiveGuardrail();
+const resultConsistencyGuardrail = new ResultConsistencyGuardrail();
 
 export const requirementAnalyzerAgent = new Agent({
     id: 'requirement-analyzer-agent',
@@ -54,7 +57,9 @@ export const requirementAnalyzerAgent = new Agent({
     // Model with extended context and timeout-friendly settings
     // Override model via LLM_MODEL_NAME env var (see recommendations above)
     model: createModel(PROVIDER_NAME, MODEL_ID),
-    tools: submissionToolsRaw,
+    // Per-tool invocation caps + result caching: prevent tool abuse and keep
+    // tool-result tokens bounded (complements the context-window guardrail).
+    tools: submissionTools,
     memory: IS_LOCAL_DEV ? requirementAnalyzerAgentMemory : undefined,
     scorers: IS_LOCAL_DEV ? {} : undefined,
     defaultOptions,
@@ -67,12 +72,15 @@ export const requirementAnalyzerAgent = new Agent({
     ],
     // Output processors form a guardrail cascade on the conclusion step:
     //   1. empty-response check, 2. report schema/quality, 3. false-negative,
-    //   4. false-positive. The first that finds a problem requests a retry.
+    //   4. false-positive, 5. result-consistency. The first that finds a problem
+    //   requests a retry. Ordering is intentional: structure/grounding are fixed
+    //   before the verdict↔score reconciliation, which assumes a parseable report.
     outputProcessors: [
         outputQualityProcessor,
         outputQualityVerificationGuardrail,
         falseNegativeGuardrail,
         falsePositiveGuardrail,
+        resultConsistencyGuardrail,
     ],
     maxProcessorRetries: 2, // Max retries for processors before failing the agent run
     // Error processors handle API failures with retry

@@ -70,6 +70,7 @@ export const outputQualityConfig: OutputQualityGuardrailConfig = {
 export const consistencyConfig: ConsistencyGuardrailConfig = {
   scoreQuantum: envFloat('CONSISTENCY_SCORE_QUANTUM', 0.05),
   scoreTolerance: envFloat('CONSISTENCY_SCORE_TOLERANCE', 0.1),
+  maxRetries: envInt('CONSISTENCY_MAX_RETRIES', 1),
 };
 
 export const contextWindowConfig: ContextWindowGuardrailConfig = {

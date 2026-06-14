@@ -31,9 +31,15 @@ export class FalseNegativeGuardrail implements Processor {
   id = 'false-negative-guardrail';
 
   private readonly config: FalseNegativeGuardrailConfig;
+  /** Indexed-file counter; injectable so the empty-workspace guard is testable. */
+  private readonly fileCounter: () => number;
 
-  constructor(config: Partial<FalseNegativeGuardrailConfig> = {}) {
+  constructor(
+    config: Partial<FalseNegativeGuardrailConfig> = {},
+    fileCounter: () => number = countIndexedFiles,
+  ) {
     this.config = { ...falseNegativeConfig, ...config };
+    this.fileCounter = fileCounter;
   }
 
   processOutputStep(args: ProcessOutputStepArgs): ProcessorMessageResult {
@@ -46,7 +52,7 @@ export class FalseNegativeGuardrail implements Processor {
     const records = collectToolCallRecords(args.messageList);
     const summary = summarizeToolCalls(records);
     const requirementText = getRequirementText(args.messageList);
-    const indexedFileCount = countIndexedFiles();
+    const indexedFileCount = this.fileCounter();
 
     const result = evaluateFalseNegative({
       parsed,

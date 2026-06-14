@@ -55,12 +55,15 @@ export function summarizeToolCalls(records: ToolCallRecord[]): ToolCallSummary {
   };
 }
 
+// Exact id matching: the deterministic support tools (`suggest_searches`,
+// `verify_evidence`) must NOT count as real searches/reads, otherwise the agent
+// could satisfy the false-negative minimums without ever touching the codebase.
 function isSearch(name: string): boolean {
-  return name === SEARCH_TOOL || name.includes('search');
+  return name === SEARCH_TOOL;
 }
 
 function isRead(name: string): boolean {
-  return name === READ_TOOL || (name.includes('read') && !name.includes('search'));
+  return name === READ_TOOL;
 }
 
 function dedupe(items: string[]): string[] {

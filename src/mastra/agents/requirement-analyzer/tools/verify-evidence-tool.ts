@@ -112,10 +112,28 @@ export const verifyEvidenceTool = createTool({
     }
 
     let content = '';
+    let readFailed = false;
     try {
       content = await fs.readFile(full, 'utf-8');
     } catch (err) {
+      readFailed = true;
       tcAILogger.debug(`[verify_evidence] read failed for ${full}: ${String(err)}`);
+    }
+
+    // The file exists but could not be read: we cannot confirm anything about
+    // its contents, so report "unverified" rather than silently returning
+    // "verified" for code we never actually inspected.
+    if (readFailed) {
+      return {
+        path: inputPath,
+        existsOnDisk: true,
+        indexedInAst,
+        symbolFound: symbol ? false : null,
+        snippetFound: snippet ? false : null,
+        looksLikeStub: null,
+        verdict: 'unverified' as const,
+        notes: `File "${inputPath}" exists but could not be read; its contents are unverified. Do not cite it as confirmed evidence.`,
+      };
     }
 
     const symbolFound = symbol ? symbolIsIndexed(inputPath, symbol) : null;

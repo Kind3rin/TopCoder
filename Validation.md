@@ -21,7 +21,7 @@ pnpm install
 ### Run everything
 
 ```bash
-pnpm test               # full suite: 43 guardrail tests + all pre-existing tests
+pnpm test               # full suite: 60 guardrail tests + all pre-existing tests
 pnpm test:guardrails    # just the guardrail suite
 pnpm traces             # regenerate src/mastra/public/guardrail-traces.db
 ```
@@ -109,16 +109,21 @@ error.
 
 ### Requirement 4 — Result Consistency
 
-**Validates:** same requirement + same codebase ⇒ same score within tolerance.
+**Validates:** same requirement + same codebase ⇒ same score within tolerance,
+and the verdict↔score pair is reconciled at runtime for reproducibility.
 
 ```bash
-pnpm dlx tsx --test tests/guardrails/consistency.test.ts
+pnpm dlx tsx --test tests/guardrails/consistency.test.ts tests/guardrails/processor-cascade.test.ts
 ```
 
 Key checks: scores in the same quantum bucket collapse to one value; two
 near-identical runs are consistent within tolerance; different verdicts are not
-consistent. Determinism at the source is configured in
-`src/utils/providers/ollama.ts` (`temperature: 0`, `top_k: 1`, fixed `seed`).
+consistent. `evaluateConsistency` flags a verdict/score band mismatch (e.g.
+`COVERED` with score 0.4) and the `ResultConsistencyGuardrail` aborts with a
+corrective retry — and accepts once `CONSISTENCY_MAX_RETRIES` is reached (no
+loop), asserted in `processor-cascade.test.ts`. Determinism at the source is
+configured in `src/utils/providers/ollama.ts` (`temperature: 0`, `top_k: 1`,
+fixed `seed`).
 
 ---
 
@@ -126,13 +131,24 @@ consistent. Determinism at the source is configured in
 
 - **Existing tests still pass** — `pnpm test` runs the original `tests/ast/*` and
   `tests/workspace-indexer` suites unchanged.
+- **Termination / no infinite loops** — `pnpm dlx tsx --test
+tests/guardrails/processor-cascade.test.ts` drives the real `processOutputStep`
+  adapters and asserts every guardrail aborts-with-retry on an unsafe conclusion
+  **and** accepts (stops aborting) once its `maxRetries` is reached, plus the
+  false-negative empty-workspace step-aside. This is the integration proof
+  behind the "no infinite loops" guarantee.
 - **Context-window overflow** — `pnpm dlx tsx --test
 tests/guardrails/context-window.test.ts` validates oldest-first eviction down
   to `MAX_CONTEXT_SIZE − reserve` while preserving the freshest result.
 - **Single model / no extra LLM** — guardrails are pure functions; grep confirms
-  no model is instantiated under `guardrails/`.
+  no model is instantiated under `guardrails/`. Every agent/scorer defaults to
+  the same model (`qwen3:4b-instruct`, overridable via `LLM_MODEL_NAME`).
 - **Requirement input schema unchanged** — `prompt-builder.ts` and the
   requirement schema are untouched.
+- **Doc-deliverable requirements** — the false-positive guardrail recognises a
+  documentation requirement (e.g. "the README must document X") and accepts a
+  doc read as valid evidence instead of demanding code (see
+  `evidence.test.ts`).
 
 ---
 

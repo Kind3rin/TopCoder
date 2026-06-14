@@ -27,7 +27,7 @@ introduce no second model, and are fully unit-tested without Ollama.
 | 1   | **False-Negative Minimization** | output       | `guardrails/false-negative-processor.ts`                          |
 | 2   | **False-Positive Prevention**   | output       | `guardrails/false-positive-processor.ts`                          |
 | 3   | **Output Quality Verification** | output       | `guardrails/output-quality-processor.ts`                          |
-| 4   | **Result Consistency**          | model + post | `providers/ollama.ts`, `guardrails/consistency.ts`                |
+| 4   | **Result Consistency**          | model + output | `providers/ollama.ts`, `guardrails/consistency-processor.ts`     |
 | —   | **Context-Window Management**   | input        | `guardrails/context-window-processor.ts`                          |
 | —   | **Smart tools**                 | tools        | `tools/suggest-searches-tool.ts`, `tools/verify-evidence-tool.ts` |
 
@@ -52,10 +52,10 @@ pnpm install
 
 | Variable            | Default                  | Purpose                                                     |
 | ------------------- | ------------------------ | ----------------------------------------------------------- |
-| `OLLAMA_HOST`       | `http://localhost:11434` | Ollama endpoint                                             |
+| `OLLAMA_HOST`       | `http://localhost:11434` | Ollama endpoint (default in `providers/ollama.ts`)          |
 | `LLM_PROVIDER_NAME` | `TC-Ollama`              | Provider                                                    |
 | `LLM_MODEL_NAME`    | `qwen3:4b-instruct`      | Model (agent **and** any LLM step share it)                 |
-| `MAX_CONTEXT_SIZE`  | `43960`                  | Context window; drives `num_ctx` and the tool-result budget |
+| `MAX_CONTEXT_SIZE`  | `43960`                  | Single source of truth: drives the model `num_ctx` **and** the tool-result budget (kept in lockstep) |
 | `LLM_SEED`          | `42`                     | Fixed decoding seed (Result Consistency)                    |
 | `LOCAL_DEV`         | `true`                   | Enables LibSQL storage + observability + memory             |
 | `WORKSPACE_PATH`    | —                        | **Absolute** path to `<repo>/workspace` (required)          |
@@ -66,7 +66,7 @@ Guardrail tunables (all optional, env-overridable — see `guardrails/config.ts`
 `FP_MIN_EVIDENCE_LENGTH`, `FP_MAX_UNVERIFIED_PATHS`, `FP_MAX_RETRIES`,
 `OQ_MIN_EVIDENCE_ITEMS`, `OQ_MIN_QUALITY_SCORE`, `OQ_MAX_STRUCTURE_RETRIES`,
 `CONSISTENCY_SCORE_QUANTUM`, `CONSISTENCY_SCORE_TOLERANCE`,
-`CONTEXT_RESERVE_TOKENS`.
+`CONSISTENCY_MAX_RETRIES`, `CONTEXT_RESERVE_TOKENS`.
 
 ## Test-data setup
 
@@ -95,7 +95,7 @@ pnpm start      # CLI quality gate (src/cli/run-quality-gate.ts)
 
 ```bash
 pnpm test              # all tests (guardrail + pre-existing)
-pnpm test:guardrails   # guardrail suite only (43 tests)
+pnpm test:guardrails   # guardrail suite only (60 tests)
 pnpm lint
 pnpm format:check
 ```

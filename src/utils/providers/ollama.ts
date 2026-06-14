@@ -6,8 +6,17 @@ import {
 } from 'ai-sdk-ollama';
 
 const ollamaProvider = createOllama({
-  baseURL: process.env.OLLAMA_HOST || 'http://ollama.tc.internal:11434',
+  baseURL: process.env.OLLAMA_HOST || 'http://localhost:11434',
 });
+
+/**
+ * The model context window. Single source of truth: MAX_CONTEXT_SIZE drives both
+ * the model `num_ctx` and the guardrail tool-result budget, so the two never
+ * disagree. Defaults to the qwen3:4b-instruct value the challenge targets.
+ */
+const NUM_CTX = process.env.MAX_CONTEXT_SIZE
+  ? parseInt(process.env.MAX_CONTEXT_SIZE, 10)
+  : 43960;
 
 export const OLLAMA_REVIEW_DEFAULT_OPTIONS: Partial<Options> = {
   // Result Consistency guardrail (Major #4): greedy decoding + a fixed seed make
@@ -22,9 +31,9 @@ export const OLLAMA_REVIEW_DEFAULT_OPTIONS: Partial<Options> = {
   repeat_penalty: 1.1,
   repeat_last_n: 256,
 
-  // Balance deep repo analysis with operational reliability.
-  // Default max context size is 49152 tokens in Ollama, but we set it via env var to allow flexibility based on the specific model and deployment.
-  num_ctx: process.env.MAX_CONTEXT_SIZE ? parseInt(process.env.MAX_CONTEXT_SIZE, 10) : 49152,
+  // Context window, coupled to the guardrail budget via MAX_CONTEXT_SIZE so the
+  // model window and the tool-result budget stay in lockstep (see config.ts).
+  num_ctx: NUM_CTX,
   num_predict: 2048,
   num_batch: 1024,
 };

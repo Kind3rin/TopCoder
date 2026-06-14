@@ -18,7 +18,7 @@ import { tcAILogger } from '../../../../utils/logger';
 import { astIndexerService } from '../../../workspaces';
 import type { FalsePositiveGuardrailConfig } from './types';
 import { falsePositiveConfig } from './config';
-import { buildReadContents, collectToolCallRecords } from './message-inspect';
+import { buildReadContents, collectToolCallRecords, getRequirementText } from './message-inspect';
 import { summarizeToolCalls } from './tool-history';
 import { parseVerdict } from './verdict';
 import { evaluateFalsePositive, type IndexView } from './evidence';
@@ -50,6 +50,7 @@ export class FalsePositiveGuardrail implements Processor {
       summary,
       config: this.config,
       index: this.buildIndexView(args),
+      requirementText: getRequirementText(args.messageList),
     });
 
     if (!detection.hasUnsupportedClaim) return args.messageList;

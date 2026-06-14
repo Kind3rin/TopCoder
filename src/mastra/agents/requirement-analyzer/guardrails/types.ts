@@ -117,6 +117,8 @@ export interface ConsistencyGuardrailConfig {
   scoreQuantum: number;
   /** Max absolute score delta still considered "consistent". */
   scoreTolerance: number;
+  /** Maximum guardrail-triggered retries before accepting the conclusion. */
+  maxRetries: number;
 }
 
 export interface ContextWindowGuardrailConfig {

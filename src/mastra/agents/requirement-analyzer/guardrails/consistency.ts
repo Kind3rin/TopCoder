@@ -24,6 +24,24 @@ export interface CanonicalResult {
   score: number;
 }
 
+/** The outcome of checking a parsed conclusion for reproducible scoring. */
+export interface ConsistencyEvaluation {
+  /** The stable (verdict, score) the report should converge on. */
+  canonical: CanonicalResult;
+  /** The score as written in the report (null when none was stated). */
+  reportedScore: number | null;
+  /**
+   * True when the report's own verdict and score disagree on band (e.g. a
+   * COVERED verdict with score 0.4), which makes the run non-reproducible and
+   * warrants a corrective retry.
+   */
+  verdictScoreMismatch: boolean;
+  /** True when the reported score is not on the canonical quantum grid. */
+  scoreNotQuantized: boolean;
+  /** True when a corrective retry should be requested. */
+  shouldNormalize: boolean;
+}
+
 /**
  * Canonicalize a parsed verdict into a stable (verdict, score) pair. When an
  * explicit verdict and a score are both present but disagree on band, the
@@ -41,6 +59,42 @@ export function canonicalizeResult(
     return { verdict: parsed.verdict, score: clampToBand(parsed.verdict, quantized) };
   }
   return { verdict: scoreToVerdict(quantized), score: quantized };
+}
+
+/**
+ * Evaluate a parsed conclusion for run-to-run reproducibility. A conclusion is
+ * non-reproducible (and should be corrected via retry) when its stated verdict
+ * and score disagree on band — the same input could otherwise round either way
+ * on a later run. The returned `canonical` is the stable pair the report should
+ * state. An off-grid score alone is not a hard failure (it is recorded for
+ * diagnostics), so the guardrail never over-triggers on benign rounding.
+ */
+export function evaluateConsistency(
+  parsed: ParsedVerdict,
+  config: ConsistencyGuardrailConfig = consistencyConfig,
+): ConsistencyEvaluation {
+  const canonical = canonicalizeResult(parsed, config);
+  const reportedScore = parsed.score;
+
+  // Only an explicit verdict can "disagree" with its score; without one we just
+  // derive the verdict from the score, so there is nothing to reconcile.
+  const verdictScoreMismatch =
+    parsed.explicit &&
+    parsed.verdict !== 'unknown' &&
+    reportedScore !== null &&
+    scoreToVerdict(quantizeScore(reportedScore, config.scoreQuantum)) !== parsed.verdict;
+
+  const scoreNotQuantized =
+    reportedScore !== null &&
+    Math.abs(quantizeScore(reportedScore, config.scoreQuantum) - reportedScore) > 1e-9;
+
+  return {
+    canonical,
+    reportedScore,
+    verdictScoreMismatch,
+    scoreNotQuantized,
+    shouldNormalize: verdictScoreMismatch,
+  };
 }
 
 /** Whether two runs are consistent: same verdict and score within tolerance. */

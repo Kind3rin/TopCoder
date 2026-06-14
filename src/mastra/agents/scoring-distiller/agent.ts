@@ -9,9 +9,9 @@ import { Agent } from '@mastra/core/agent';
 import { APIErrorProcessor, createModel } from '../../../utils';
 import { SCORING_DISTILLER_AGENT_INSTRUCTIONS, ScoringDistillerSchema, type ScoringDistillerOutput } from './instructions';
 
-// Model configuration - override via LLM_MODEL_NAME env var
-// Recommended: qwen3:14b, llama3:8b-instruct, deepseek-coder-v2:16b
-const DEFAULT_MODEL = 'qwen3.5:latest';
+// Model configuration - single model across the system (qwen3:4b-instruct).
+// Override via LLM_MODEL_NAME env var.
+const DEFAULT_MODEL = 'qwen3:4b-instruct';
 const MODEL_ID = process.env.LLM_MODEL_NAME || DEFAULT_MODEL;
 const PROVIDER_NAME = process.env.LLM_PROVIDER_NAME || 'TC-Ollama';
 

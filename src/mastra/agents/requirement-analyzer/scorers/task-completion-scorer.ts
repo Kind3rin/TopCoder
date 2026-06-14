@@ -562,7 +562,8 @@ export const taskCompletionScorer = createScorer({
     id: 'task-completion',
     description: 'Determines if the requirement ANALYSIS task is complete (not implementation coverage)',
     judge: {
-        model: ollama('qwen3.5:latest'),
+        // Single model across the system; override via LLM_MODEL_NAME.
+        model: ollama(process.env.LLM_MODEL_NAME || 'qwen3:4b-instruct'),
         instructions: SCORER_INSTRUCTIONS,
     },
 })

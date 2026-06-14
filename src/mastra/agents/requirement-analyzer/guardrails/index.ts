@@ -7,8 +7,8 @@
  *  - FalseNegativeGuardrail            (Major #1) — block unjustified "not found"
  *  - FalsePositiveGuardrail            (Major #2) — block ungrounded "implemented"
  *  - OutputQualityVerificationGuardrail(Major #3) — enforce report schema/quality
+ *  - ResultConsistencyGuardrail         (Major #4) — reproducible verdict/score
  *  - ContextWindowGuardrail            — keep tool results within MAX_CONTEXT_SIZE
- *  - consistency utilities             (Major #4) — stable, reproducible scoring
  *
  * The heavy lifting lives in pure, unit-tested modules; the processors are thin
  * adapters over them.
@@ -18,6 +18,7 @@
 export { FalseNegativeGuardrail } from './false-negative-processor';
 export { FalsePositiveGuardrail } from './false-positive-processor';
 export { OutputQualityVerificationGuardrail } from './output-quality-processor';
+export { ResultConsistencyGuardrail } from './consistency-processor';
 export { ContextWindowGuardrail } from './context-window-processor';
 
 // Pure logic (exported for reuse + tests)

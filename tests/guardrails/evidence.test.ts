@@ -104,6 +104,51 @@ test('evaluateFalsePositive: hallucinated path (not in index) is flagged', () =>
   assert.equal(d.hasUnsupportedClaim, true);
 });
 
+test('evaluateFalsePositive: a documentation requirement is satisfied by reading a doc', () => {
+  // The requirement IS to produce documentation, so reading the .md is correct
+  // evidence and must NOT be flagged as doc-only / lacking code evidence.
+  const parsed = parseVerdict('Verdict: COVERED\nOverall Coverage Score: 0.9');
+  const summary = summarizeToolCalls(
+    recordsFromUsageCalls([
+      { toolName: 'submission_read', args: { path: 'README.md' }, success: true },
+    ]),
+  );
+  const d = evaluateFalsePositive({
+    parsed,
+    report: '**File:** `README.md` documents the setup steps.',
+    summary,
+    config: falsePositiveConfig,
+    requirementText: 'The README must document the installation and configuration steps.',
+  });
+  assert.equal(d.docOnlyEvidence, false);
+  assert.equal(d.lacksCodeEvidence, false);
+  assert.equal(d.hasUnsupportedClaim, false);
+});
+
+test('extractClaimedPaths: a bare backticked filename in prose is not treated as a citation', () => {
+  // `models.py` (no slash, in prose) is an inline mention, not an evidence path.
+  const paths = extractClaimedPaths('The handler lives in `models.py` somewhere.');
+  assert.equal(paths.includes('models.py'), false);
+});
+
+test('evaluateFalsePositive: a Windows-style read path matches a POSIX citation', () => {
+  const parsed = parseVerdict('Verdict: COVERED\nOverall Coverage Score: 0.9');
+  const summary = summarizeToolCalls(
+    recordsFromUsageCalls([
+      { toolName: 'submission_read', args: { path: 'backbone\\models.py' }, success: true },
+    ]),
+  );
+  const d = evaluateFalsePositive({
+    parsed,
+    report: '**File:** `backbone/models.py`\n```py\nclass Account: ...\n```',
+    summary,
+    config: falsePositiveConfig,
+  });
+  // The read (backslashes) and the citation (slashes) normalize to the same path.
+  assert.equal(d.unreadClaimedPaths.length, 0);
+  assert.equal(d.hasUnsupportedClaim, false);
+});
+
 test('evaluateFalseNegative: MISSING with zero reads should retry', () => {
   const parsed = parseVerdict('Verdict: MISSING\nOverall Coverage Score: 0.2');
   const summary = summarizeToolCalls(

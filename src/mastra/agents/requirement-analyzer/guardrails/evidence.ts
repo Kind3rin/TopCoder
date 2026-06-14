@@ -27,14 +27,19 @@ export function extractClaimedPaths(report: string): string[] {
   const found = new Set<string>();
 
   // "**File:** `path`" or "File: path" patterns (the template's evidence rows).
+  // These are the agent's deliberate citations, so a bare filename here counts.
   for (const m of report.matchAll(/\*\*?File:\*\*?\s*`?([^\n`|]+?)`?(?:\s|$|\|)/gi)) {
     const t = m[1].trim();
     if (looksLikePath(t)) found.add(normalizePath(t));
   }
-  // Any backticked token that looks like a path.
+  // Backticked tokens elsewhere in the prose only count as a cited path when
+  // they contain a directory separator (e.g. `src/auth/jwt.ts`). A bare
+  // backticked filename like `models.py` is usually an inline mention, not an
+  // evidence citation, so we don't treat it as a verifiable claim (avoids
+  // false "unread/hallucinated path" retries on otherwise-correct verdicts).
   for (const m of report.matchAll(/`([^`\n]+)`/g)) {
     const t = m[1].trim();
-    if (looksLikePath(t)) found.add(normalizePath(t));
+    if (t.includes('/') && looksLikePath(t)) found.add(normalizePath(t));
   }
   return [...found];
 }
@@ -78,6 +83,30 @@ export interface FalsePositiveInput {
   summary: ToolCallSummary;
   config: FalsePositiveGuardrailConfig;
   index?: IndexView;
+  /**
+   * The requirement under analysis. When the requirement is itself a
+   * documentation deliverable (e.g. "the README must document X"), reading a
+   * doc file IS valid evidence, so the code-evidence demand is relaxed.
+   */
+  requirementText?: string;
+}
+
+/**
+ * Heuristic: is the requirement satisfied by documentation rather than code?
+ * Such requirements (write a README/guide, document an API, add an ADR) are
+ * legitimately evidenced by reading docs, so the FP guardrail must not demand a
+ * code read for them.
+ */
+export function isDocRequirement(requirementText: string): boolean {
+  const t = (requirementText ?? '').toLowerCase();
+  if (!t) return false;
+  // A documentation noun paired with a deliverable verb, or an explicit doc file.
+  const docNoun =
+    /\b(readme|documentation|docs?|guide|tutorial|changelog|adr|runbook|wiki|comment|docstring|javadoc|jsdoc)\b/;
+  const deliverableVerb = /\b(document|describe|explain|write|add|provide|include|update|maintain)\b/;
+  const docFile = /\.(md|mdx|markdown|rst|adoc|txt)\b/;
+  if (docFile.test(t)) return true;
+  return docNoun.test(t) && deliverableVerb.test(t);
 }
 
 /**
@@ -88,6 +117,7 @@ export interface FalsePositiveInput {
  */
 export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveDetection {
   const { parsed, report, summary, config, index } = input;
+  const docRequirement = isDocRequirement(input.requirementText ?? '');
 
   const claimedPaths = extractClaimedPaths(report);
   const snippets = extractCodeSnippets(report).filter(
@@ -101,7 +131,9 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
   for (const path of claimedPaths) {
     const code = isCodeFile(path);
     const wasRead = pathWasRead(path, summary.readPaths);
-    const existsInIndex = index ? indexHasFile(index, path) : null;
+    // A file that was actually read demonstrably exists, even if the index is
+    // empty/unavailable — so never treat a read path as a hallucination.
+    const existsInIndex = wasRead ? true : index ? indexHasFile(index, path) : null;
 
     evidence.push({
       claimedPath: path,
@@ -131,8 +163,13 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
   const readCode = summary.readPaths.filter(isCodeFile).length;
   const claimedCode = claimedPaths.filter(isCodeFile);
 
+  // `lacksCodeEvidence` only requires *some* read (readCount), so it already
+  // accepts a doc read for documentation requirements. `docOnlyEvidence`, which
+  // rejects doc-only evidence, must NOT fire for a documentation requirement —
+  // there, doc-only evidence is exactly correct.
   const lacksCodeEvidence = positive && config.requireCodeEvidence && summary.readCount === 0;
   const docOnlyEvidence =
+    !docRequirement &&
     positive &&
     claimedCode.length > 0 &&
     readCode === 0 &&

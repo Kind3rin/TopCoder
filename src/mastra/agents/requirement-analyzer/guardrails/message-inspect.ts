@@ -56,7 +56,7 @@ export function buildReadContents(messageList: MessageListLike): Map<string, str
       const p = part as { type?: string };
       if (p.type !== 'tool-invocation') continue;
       const inv = (part as MastraToolInvocationPart).toolInvocation;
-      if (!inv || inv.state !== 'result' || !inv.toolName.includes('read')) continue;
+      if (!inv || inv.state !== 'result' || inv.toolName !== 'submission_read') continue;
       const r = inv.result as Record<string, unknown> | undefined;
       if (!r) continue;
       const path =
@@ -127,12 +127,12 @@ function isError(result: unknown): boolean {
 function isEmpty(toolName: string, result: unknown): boolean {
   if (!result || typeof result !== 'object') return false;
   const r = result as Record<string, unknown>;
-  if (toolName.includes('search')) {
+  if (toolName === 'submission_search') {
     const files = Array.isArray(r.files) ? r.files : [];
     const docs = Array.isArray(r.documents) ? r.documents : [];
     return files.length === 0 && docs.length === 0;
   }
-  if (toolName.includes('read')) {
+  if (toolName === 'submission_read') {
     return typeof r.error === 'string' && r.error.length > 0;
   }
   return false;

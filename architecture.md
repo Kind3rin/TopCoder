@@ -85,6 +85,7 @@ read**, and **negative verdicts must follow a thorough search**.
 | `OutputQualityVerificationGuardrail` | `processOutputStep` | #3                  |
 | `FalseNegativeGuardrail`             | `processOutputStep` | #1                  |
 | `FalsePositiveGuardrail`             | `processOutputStep` | #2                  |
+| `ResultConsistencyGuardrail`         | `processOutputStep` | #4                  |
 
 ### 3.3 Smart tools (new, deterministic)
 
@@ -197,18 +198,24 @@ This complements the pre-existing lightweight `OutputQualityProcessor`
 
 ## 7. Guardrail #4 — Result Consistency
 
-**Where:** `providers/ollama.ts` (decoding) + `consistency.ts` (canonicalization).
+**Where:** `providers/ollama.ts` (decoding) + `consistency-processor.ts` →
+`consistency.ts` (canonicalization).
 
 Two mechanisms guarantee _same requirement + same codebase ⇒ same score within
 tolerance_:
 
 1. **Deterministic decoding** — `temperature: 0`, `top_k: 1`, `top_p: 1`, fixed
    `seed` (env `LLM_SEED`, default 42). Removes sampling jitter at the source.
-2. **Canonicalization** — `canonicalizeResult` quantizes the coverage score to a
-   fixed grid (`scoreQuantum`, default 0.05) and clamps it into the band implied
-   by the explicit verdict, so trivial wording drift collapses to an identical
-   result. `resultsAreConsistent` checks two runs agree on verdict and on score
-   within `scoreTolerance` (default 0.1).
+2. **Output-step reconciliation** — `ResultConsistencyGuardrail` runs on the
+   conclusion step. `evaluateConsistency` (pure) canonicalizes the verdict/score
+   via `canonicalizeResult` — quantizing the score to a fixed grid
+   (`scoreQuantum`, default 0.05) and clamping it into the band implied by the
+   explicit verdict. When the report's stated verdict and score disagree on band
+   (e.g. `COVERED` with score 0.4), the conclusion is **non-reproducible** (a
+   later run could round the other way), so the guardrail aborts with retry
+   feedback naming the canonical (verdict, score). Bounded by
+   `CONSISTENCY_MAX_RETRIES` (default 1). `resultsAreConsistent` checks two runs
+   agree on verdict and on score within `scoreTolerance` (default 0.1).
 
 ---
 
@@ -236,11 +243,13 @@ OUTPUT step (conclusion only):
    OutputQualityProcessor            (empty response?)         ┐
    OutputQualityVerificationGuardrail(schema/quality OK?)      │ first to find
    FalseNegativeGuardrail            (negative & under-searched?) a problem
-   FalsePositiveGuardrail            (positive & ungrounded?)   ┘ aborts+retries
+   FalsePositiveGuardrail            (positive & ungrounded?)   │ aborts+retries
+   ResultConsistencyGuardrail        (verdict↔score reproducible?)┘
 ```
 
 The cascade is intentional: quality/structure is fixed first (so a verdict is
-parseable at all), then grounding is enforced. Each guardrail is a no-op on
+parseable at all), then grounding is enforced, and finally the verdict↔score
+pair is reconciled for reproducibility. Each guardrail is a no-op on
 non-conclusion steps, so mid-investigation tool calls are never interrupted.
 
 ---
@@ -270,6 +279,7 @@ src/mastra/agents/requirement-analyzer/
 │  ├─ false-negative-processor.ts   # Major #1
 │  ├─ false-positive-processor.ts   # Major #2
 │  ├─ output-quality-processor.ts   # Major #3
+│  ├─ consistency-processor.ts      # Major #4
 │  └─ context-window-processor.ts   # context-window mgmt
 └─ tools/
    ├─ suggest-searches-tool.ts      # smart tool (FN)
@@ -277,6 +287,6 @@ src/mastra/agents/requirement-analyzer/
 
 src/utils/providers/ollama.ts       # temperature 0 + seed (Major #4)
 scripts/generate-guardrail-traces.ts # offline LibSQL trace artifact
-tests/guardrails/*.test.ts           # 43 unit + real-data tests
+tests/guardrails/*.test.ts           # 60 unit + integration + real-data tests
 src/mastra/public/guardrail-traces.db# committed LibSQL artifact
 ```
