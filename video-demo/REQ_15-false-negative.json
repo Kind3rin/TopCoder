@@ -1,0 +1,11 @@
+{
+  "id": "REQ_15",
+  "title": "Agent Design Document (`/docs/agents.md`)",
+  "priority": "high",
+  "description": "Write a detailed agent design document (≤5 pages) at `/docs/agents.md`. Must include: agent inventory (every agent, what it does, when it runs), tools (every tool each agent can call), actual prompts or clear references to their location in the repo, orchestration approach (multi-step reasoning structure, output validation, state passing), failure handling (retries, fallbacks, timeouts), human-in-the-loop checkpoints, traceability approach, and cost/latency notes (approximate LLM cost per Prospect run and average end-to-end latency).",
+  "constraints": [
+    { "id": "CONSTR_15_1", "text": "Length cap: 5 pages." },
+    { "id": "CONSTR_15_2", "text": "Must include actual prompts or direct references to prompt locations in repo." },
+    { "id": "CONSTR_15_3", "text": "Must include cost/latency notes based on actual measured runs." }
+  ]
+}

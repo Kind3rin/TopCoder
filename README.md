@@ -18,6 +18,15 @@ introduce no second model, and are fully unit-tested without Ollama.
 > Architecture details: [`architecture.md`](./architecture.md) ·
 > Validation steps: [`Validation.md`](./Validation.md)
 
+## Validation video
+
+A ≤5-minute screencast demonstrating the guardrails, retry behaviour and error
+handling: **<PASTE VIDEO LINK HERE>**
+
+> Recording guide and copy-paste demo inputs live in
+> [`video-demo/`](./video-demo/) (`HOW-TO-RECORD.md` + ready-to-paste
+> `REQ_06`/`REQ_15` requirement JSON).
+
 ---
 
 ## What was implemented

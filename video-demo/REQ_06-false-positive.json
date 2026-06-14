@@ -1,0 +1,12 @@
+{
+  "id": "REQ_06",
+  "title": "At Least One Working External Integration",
+  "priority": "high",
+  "description": "Implement at least one genuine, fully working integration with an external system that materially powers the Prospect slice. The integration must use a real OAuth or API key authentication flow, make real API calls, and flow real data into the platform's data model. Appropriate choices include email, calendar, enrichment providers, or signal sources relevant to prospecting. A fake 'Connected ✓' badge with no actual connection is explicitly disqualifying.",
+  "constraints": [
+    { "id": "CONSTR_06_1", "text": "Must use real OAuth or API key flow — no simulated authentication." },
+    { "id": "CONSTR_06_2", "text": "Must make real API calls and import real data into the data model." },
+    { "id": "CONSTR_06_3", "text": "Integration must materially power the Prospect experience." },
+    { "id": "CONSTR_06_4", "text": "Scores 0 if integration is a facade with no real connection behind it." }
+  ]
+}
