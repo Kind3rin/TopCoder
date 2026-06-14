@@ -64,3 +64,19 @@ test('validateReportStructure warns on insufficient evidence', () => {
   const v = validateReportStructure(report, DEFAULT_REQUIRED_SECTIONS, 1);
   assert.ok(v.issues.some((i) => i.field === 'evidence'));
 });
+
+// REQ3: score justification must align with evidence.
+test('validateReportStructure blocks a COVERED@high-score report with too few evidence items', () => {
+  // One evidence item only (drop the code block), but a high score + COVERED.
+  const report = GOOD_REPORT.replace(/```ts[\s\S]*?```/, 'no code block');
+  // minEvidencePerFinding = 2 -> a single File: ref is insufficient for COVERED.
+  const v = validateReportStructure(report, DEFAULT_REQUIRED_SECTIONS, 1, 2);
+  const errors = v.issues.filter((i) => i.severity === 'error');
+  assert.ok(errors.some((i) => i.field === 'evidence' || i.field === 'score'));
+});
+
+test('validateReportStructure does NOT block a COVERED report with sufficient evidence', () => {
+  // GOOD_REPORT has a File: ref + a code block = 2 evidence items.
+  const v = validateReportStructure(GOOD_REPORT, DEFAULT_REQUIRED_SECTIONS, 1, 2);
+  assert.equal(v.issues.filter((i) => i.severity === 'error').length, 0);
+});

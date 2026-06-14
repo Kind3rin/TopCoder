@@ -78,6 +78,13 @@ export interface FalseNegativeGuardrailConfig {
   minReadAttempts: number;
   /** Coverage score at/under which a verdict is treated as "negative". */
   negativeScoreThreshold: number;
+  /**
+   * Regexes that, when present in tool results, indicate a real implementation
+   * the agent may have overlooked (spec: `implementationIndicators`). A negative
+   * verdict reached while such an indicator appeared in search/read output is
+   * treated as under-investigated and triggers a retry.
+   */
+  implementationIndicators: RegExp[];
   /** Maximum guardrail-triggered retries before accepting the conclusion. */
   maxRetries: number;
   /**
@@ -95,6 +102,15 @@ export interface FalsePositiveGuardrailConfig {
   minEvidenceLength: number;
   /** Max claimed-but-unread code files tolerated before triggering a retry. */
   maxUnverifiedPaths: number;
+  /** Cross-check cited `file:symbol` refs against the AST index (spec REQ2). */
+  requireSymbolEvidence: boolean;
+  /** Flag positive verdicts grounded in code that is an unimplemented stub. */
+  detectStubs: boolean;
+  /**
+   * Regexes that, if matched in the report justification, indicate possible
+   * hallucination/over-claiming (spec: `hallucinationIndicators`).
+   */
+  hallucinationIndicators: RegExp[];
   /** Maximum guardrail-triggered retries before accepting the conclusion. */
   maxRetries: number;
 }
@@ -104,8 +120,19 @@ export interface OutputQualityGuardrailConfig {
   requiredSections: string[];
   /** Minimum number of evidence items (file refs / code blocks) overall. */
   minEvidenceItems: number;
+  /** Minimum evidence items required to support a positive finding (spec). */
+  minEvidencePerFinding: number;
   /** Quality score (0..1) under which a retry is requested. */
   minQualityScore: number;
+  /**
+   * Per-dimension thresholds (spec: `qualityThresholds`). A report failing any
+   * one of these (in addition to the blended `minQualityScore`) is retried.
+   */
+  qualityThresholds: {
+    minCompleteness: number;
+    minEvidence: number;
+    minClarity: number;
+  };
   /** Retries for empty responses. */
   maxEmptyResponseRetries: number;
   /** Retries for structurally invalid reports. */
@@ -141,12 +168,18 @@ export interface FalseNegativeDetection {
 }
 
 export interface EvidenceValidation {
+  /** Aliased as `claimedFilePath` in the spec interface. */
   claimedPath: string;
   isCode: boolean;
+  /** Spec: `wasActuallyRead`. */
   wasActuallyRead: boolean;
   existsInIndex: boolean | null;
+  /** Spec: `codeSnippetProvided`. */
   snippetProvided: boolean;
+  /** Spec: `snippetMatchesFile` — null when not determinable. */
   snippetTraceable: boolean | null;
+  /** Spec: `confidenceScore` (0..1) aggregating the checks above. */
+  confidenceScore: number;
 }
 
 export interface FalsePositiveDetection {
@@ -157,6 +190,10 @@ export interface FalsePositiveDetection {
   docOnlyEvidence: boolean;
   unreadClaimedPaths: string[];
   hallucinatedPaths: string[];
+  /** Cited `file:symbol` references not present in the AST index. */
+  hallucinatedSymbols: string[];
+  /** Cited code paths that were read but look like unimplemented stubs. */
+  stubbedPaths: string[];
   untraceableSnippets: number;
   evidence: EvidenceValidation[];
 }

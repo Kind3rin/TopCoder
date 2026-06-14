@@ -44,6 +44,32 @@ export function extractClaimedPaths(report: string): string[] {
   return [...found];
 }
 
+/**
+ * Extract `file:symbol` references cited as evidence. The report template pairs
+ * a `**File:** path` row with a following `**Symbol:** name` row; we associate
+ * each symbol with the nearest preceding file. Symbols quoted as prose (e.g.
+ * `"Gmail API" section`) are ignored — only identifier-like symbols count.
+ */
+export function extractClaimedSymbols(report: string): string[] {
+  const out = new Set<string>();
+  const lines = report.split('\n');
+  let currentFile = '';
+  for (const line of lines) {
+    const fileM = line.match(/\*\*?File:\*\*?\s*`?([^\n`|]+?)`?\s*$/i);
+    if (fileM && looksLikePath(fileM[1].trim())) {
+      currentFile = normalizePath(fileM[1].trim());
+      continue;
+    }
+    const symM = line.match(/\*\*?Symbol:\*\*?\s*`?([A-Za-z_$][\w$.]*)`?/i);
+    if (symM && currentFile) {
+      const sym = symM[1].trim();
+      // Skip prose tokens like "section"/"API" that slipped through.
+      if (/^[A-Za-z_$][\w$.]*$/.test(sym)) out.add(`${currentFile}:${sym}`);
+    }
+  }
+  return [...out];
+}
+
 /** Extract fenced code blocks as { lang, code } evidence items. */
 export function extractCodeSnippets(report: string): { lang: string; code: string }[] {
   const out: { lang: string; code: string }[] = [];
@@ -71,6 +97,13 @@ export interface IndexView {
   symbols?: Set<string>;
   /** Content actually read, keyed by normalized path (for snippet tracing). */
   readContents?: Map<string, string>;
+  /**
+   * Optional stub detector: given a read file's path + content, returns true
+   * when the code is an unimplemented stub (empty body, `pass`, `TODO`, `throw
+   * NotImplemented`, …). Injected by the processor so the pure logic stays
+   * framework-free and unit-testable.
+   */
+  isStub?: (path: string, content: string) => boolean;
 }
 
 // ============================================================================
@@ -120,6 +153,7 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
   const docRequirement = isDocRequirement(input.requirementText ?? '');
 
   const claimedPaths = extractClaimedPaths(report);
+  const claimedSymbols = extractClaimedSymbols(report);
   const snippets = extractCodeSnippets(report).filter(
     (s) => s.code.length >= config.minEvidenceLength,
   );
@@ -135,6 +169,13 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
     // empty/unavailable — so never treat a read path as a hallucination.
     const existsInIndex = wasRead ? true : index ? indexHasFile(index, path) : null;
 
+    // Confidence aggregates the per-path checks into a 0..1 signal (spec field).
+    let confidenceScore = 0.5;
+    if (wasRead) confidenceScore += 0.3;
+    if (existsInIndex === true) confidenceScore += 0.2;
+    if (existsInIndex === false) confidenceScore = 0;
+    if (code && !wasRead) confidenceScore = Math.min(confidenceScore, 0.3);
+
     evidence.push({
       claimedPath: path,
       isCode: code,
@@ -142,10 +183,37 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
       existsInIndex,
       snippetProvided: snippets.length > 0,
       snippetTraceable: null,
+      confidenceScore: Math.max(0, Math.min(1, confidenceScore)),
     });
 
     if (code && !wasRead) unreadClaimedPaths.push(path);
     if (existsInIndex === false) hallucinatedPaths.push(path);
+  }
+
+  // Symbol-level grounding (spec REQ2: "AST symbol references must match indexed
+  // data"). A cited `file:symbol` whose symbol is absent from the index — yet
+  // whose file IS indexed (so the index is trustworthy for that file) — is a
+  // hallucinated symbol. Symbols in files not in the index are left to the
+  // path-level checks above to avoid double-counting.
+  const hallucinatedSymbols: string[] = [];
+  if (config.requireSymbolEvidence && index?.symbols && index.symbols.size > 0) {
+    for (const ref of claimedSymbols) {
+      const filePart = normalizePath(ref.slice(0, ref.lastIndexOf(':')));
+      if (!indexHasFile(index, filePart)) continue; // unknown file: path checks own it
+      if (!symbolInIndex(index.symbols, ref)) hallucinatedSymbols.push(ref);
+    }
+  }
+
+  // Stub detection (spec REQ2: "the code should really do what the agent
+  // claims"). For each cited code path that was read, run the injected stub
+  // detector over its content; a positive verdict grounded in a stub is unsafe.
+  const stubbedPaths: string[] = [];
+  if (config.detectStubs && index?.isStub && index.readContents) {
+    for (const path of claimedPaths) {
+      if (!isCodeFile(path)) continue;
+      const content = readContentFor(index.readContents, path);
+      if (content && index.isStub(path, content)) stubbedPaths.push(path);
+    }
   }
 
   // Snippet traceability: when we know what was read, a snippet that appears in
@@ -181,6 +249,8 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
       docOnlyEvidence ||
       unreadClaimedPaths.length > config.maxUnverifiedPaths ||
       hallucinatedPaths.length > 0 ||
+      hallucinatedSymbols.length > 0 ||
+      stubbedPaths.length > 0 ||
       untraceableSnippets > 0);
 
   return {
@@ -189,9 +259,39 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
     docOnlyEvidence,
     unreadClaimedPaths,
     hallucinatedPaths,
+    hallucinatedSymbols,
+    stubbedPaths,
     untraceableSnippets,
     evidence,
   };
+}
+
+/** Whether a cited `file:symbol` reference exists in the indexed symbol set. */
+function symbolInIndex(symbols: Set<string>, ref: string): boolean {
+  if (symbols.has(ref)) return true;
+  // Tolerant match: same basename:symbol (the agent may shorten the dir prefix).
+  const colon = ref.lastIndexOf(':');
+  const file = ref.slice(0, colon);
+  const sym = ref.slice(colon + 1);
+  const base = file.slice(file.lastIndexOf('/') + 1);
+  for (const s of symbols) {
+    const sc = s.lastIndexOf(':');
+    if (s.slice(sc + 1) !== sym) continue;
+    const sf = s.slice(0, sc);
+    if (sf === file || sf.endsWith('/' + file) || file.endsWith('/' + sf)) return true;
+    if (sf.slice(sf.lastIndexOf('/') + 1) === base) return true;
+  }
+  return false;
+}
+
+/** Look up read content for a cited path, tolerant of dir-prefix differences. */
+function readContentFor(readContents: Map<string, string>, path: string): string | null {
+  const target = normalizePath(path);
+  if (readContents.has(target)) return readContents.get(target)!;
+  for (const [k, v] of readContents) {
+    if (k.endsWith('/' + target) || target.endsWith('/' + k)) return v;
+  }
+  return null;
 }
 
 function indexHasFile(index: IndexView, path: string): boolean {
@@ -230,6 +330,12 @@ export interface FalseNegativeInput {
   config: FalseNegativeGuardrailConfig;
   /** Number of code files in the indexed workspace (0 => empty/junk submission). */
   indexedFileCount: number;
+  /**
+   * Concatenated text the agent's tools surfaced (search hits + read content).
+   * Scanned for `implementationIndicators`: a real implementation showing up in
+   * tool output while the agent concludes negative is a strong false-negative.
+   */
+  toolResultText?: string;
 }
 
 export interface FalseNegativeResult extends FalseNegativeDetection {
@@ -253,6 +359,15 @@ export function evaluateFalseNegative(input: FalseNegativeInput): FalseNegativeR
 
   const negative = isNegativeConclusion(parsed, config.negativeScoreThreshold);
   const workspaceEmpty = indexedFileCount <= config.emptyWorkspaceFileThreshold;
+
+  // Implementation-indicator scan (spec REQ1): real code surfaced by the tools
+  // while the agent still concluded negative ⇒ it overlooked an implementation.
+  const indicators = config.implementationIndicators ?? [];
+  if (input.toolResultText && indicators.some((re) => re.test(input.toolResultText!))) {
+    reasons.push(
+      'tool results contain implementation indicators (class/function/route/SQL) — re-examine before concluding not-implemented',
+    );
+  }
 
   if (summary.searchCount < config.minSearchAttempts) {
     reasons.push(

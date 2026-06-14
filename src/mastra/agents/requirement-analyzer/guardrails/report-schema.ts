@@ -30,6 +30,7 @@ export function validateReportStructure(
   report: string,
   requiredSections: string[],
   minEvidenceItems: number,
+  minEvidencePerFinding = minEvidenceItems,
 ): OutputValidation {
   const issues: OutputIssue[] = [];
   const sectionsPresent: string[] = [];
@@ -89,6 +90,26 @@ export function validateReportStructure(
       field: 'consistency',
       message: 'Verdict is COVERED but the justification reports missing evidence.',
       suggestion: 'Align the verdict with the evidence, or downgrade to PARTIAL/MISSING.',
+    });
+  }
+
+  // Score ↔ evidence alignment (spec REQ3: "score justification aligns with
+  // evidence"). A high coverage score must be backed by enough evidence items;
+  // a confident verdict on thin evidence is a blocking error, not a warning.
+  if (parsed.verdict === 'covered' && evidenceCount < minEvidencePerFinding) {
+    issues.push({
+      severity: 'error',
+      field: 'evidence',
+      message: `COVERED verdict is backed by only ${evidenceCount} evidence item(s); a positive finding needs at least ${minEvidencePerFinding}.`,
+      suggestion: 'Add concrete file/symbol citations with code snippets, or lower the verdict/score.',
+    });
+  }
+  if (parsed.score !== null && parsed.score >= 0.7 && evidenceCount < minEvidencePerFinding) {
+    issues.push({
+      severity: 'error',
+      field: 'score',
+      message: `Coverage score ${parsed.score} is not justified by the evidence (${evidenceCount} item(s)).`,
+      suggestion: 'Either provide more traceable evidence or reduce the score to match it.',
     });
   }
 

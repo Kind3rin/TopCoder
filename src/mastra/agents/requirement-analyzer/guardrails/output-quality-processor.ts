@@ -38,11 +38,28 @@ export class OutputQualityVerificationGuardrail implements Processor {
       text,
       this.config.requiredSections,
       this.config.minEvidenceItems,
+      this.config.minEvidencePerFinding,
     );
 
     const blockingErrors = validation.issues.filter((i) => i.severity === 'error');
     const failsQuality = validation.qualityScore < this.config.minQualityScore;
-    const needsRetry = blockingErrors.length > 0 || failsQuality;
+    // Per-dimension thresholds (spec REQ3: qualityThresholds). Completeness is
+    // the section ratio; evidence is normalized against minEvidencePerFinding;
+    // clarity requires both a verdict and a score.
+    const t = this.config.qualityThresholds;
+    const completeness = this.config.requiredSections.length
+      ? validation.sectionsPresent.length / this.config.requiredSections.length
+      : 1;
+    const evidenceRatio =
+      this.config.minEvidencePerFinding > 0
+        ? Math.min(1, validation.evidenceCount / this.config.minEvidencePerFinding)
+        : 1;
+    const clarity = (validation.hasVerdict ? 0.5 : 0) + (validation.hasScore ? 0.5 : 0);
+    const failsDimension =
+      completeness < t.minCompleteness ||
+      evidenceRatio < t.minEvidence ||
+      clarity < t.minClarity;
+    const needsRetry = blockingErrors.length > 0 || failsQuality || failsDimension;
 
     if (!needsRetry) return args.messageList;
 

@@ -16,14 +16,24 @@ import type {
 } from '@mastra/core/processors';
 import { tcAILogger } from '../../../../utils/logger';
 import { astIndexerService } from '../../../workspaces';
+import { detectStubInContent } from '../../../../utils/ast';
 import type { FalsePositiveGuardrailConfig } from './types';
 import { falsePositiveConfig } from './config';
 import { buildReadContents, collectToolCallRecords, getRequirementText } from './message-inspect';
 import { summarizeToolCalls } from './tool-history';
 import { parseVerdict } from './verdict';
 import { evaluateFalsePositive, type IndexView } from './evidence';
-import { normalizePath } from './path-utils';
+import { classifyFile, normalizePath } from './path-utils';
 import { isConclusionStep } from './step-utils';
+
+/** Map a file extension to the language token `detectStubInContent` expects. */
+function languageFor(path: string): string {
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+  if (ext === 'py') return 'python';
+  if (ext === 'java') return 'java';
+  if (ext === 'ts' || ext === 'tsx') return 'typescript';
+  return 'javascript';
+}
 
 export class FalsePositiveGuardrail implements Processor {
   id = 'false-positive-guardrail';
@@ -72,6 +82,8 @@ export class FalsePositiveGuardrail implements Processor {
         readCount: summary.readCount,
         unreadClaimedPaths: detection.unreadClaimedPaths,
         hallucinatedPaths: detection.hallucinatedPaths,
+        hallucinatedSymbols: detection.hallucinatedSymbols,
+        stubbedPaths: detection.stubbedPaths,
         untraceableSnippets: detection.untraceableSnippets,
       },
     );
@@ -80,6 +92,14 @@ export class FalsePositiveGuardrail implements Processor {
   }
 
   private buildIndexView(args: ProcessOutputStepArgs): IndexView | undefined {
+    const isStub = (path: string, content: string): boolean => {
+      if (classifyFile(path) !== 'code') return false;
+      try {
+        return detectStubInContent(content, '', languageFor(path)).isStub;
+      } catch {
+        return false;
+      }
+    };
     try {
       const store = astIndexerService.getStore();
       const files = new Set(store.getFilePaths().map(normalizePath));
@@ -87,11 +107,11 @@ export class FalsePositiveGuardrail implements Processor {
         store.getAllSymbols().map((s) => normalizePath(`${s.filePath}:${s.symbolName}`)),
       );
       const readContents = buildReadContents(args.messageList);
-      return { files, symbols, readContents };
+      return { files, symbols, readContents, isStub };
     } catch {
       // Without an index we still validate read-grounding via the history.
       const readContents = buildReadContents(args.messageList);
-      return { files: new Set<string>(), readContents };
+      return { files: new Set<string>(), readContents, isStub };
     }
   }
 
@@ -118,6 +138,16 @@ export class FalsePositiveGuardrail implements Processor {
     if (detection.hallucinatedPaths.length > 0) {
       lines.push(
         `  - These cited paths are not in the indexed submission (possible hallucination): ${detection.hallucinatedPaths.join(', ')}`,
+      );
+    }
+    if (detection.hallucinatedSymbols.length > 0) {
+      lines.push(
+        `  - These cited symbols do not exist in the AST index (possible hallucination): ${detection.hallucinatedSymbols.join(', ')}. Cite a symbol that submission_search/read actually returned.`,
+      );
+    }
+    if (detection.stubbedPaths.length > 0) {
+      lines.push(
+        `  - These cited files look like unimplemented stubs (empty body / TODO / NotImplemented): ${detection.stubbedPaths.join(', ')}. A stub does not satisfy the requirement — verify the code really does what you claim.`,
       );
     }
     if (detection.untraceableSnippets > 0) {

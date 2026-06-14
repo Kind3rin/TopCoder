@@ -21,7 +21,7 @@ pnpm install
 ### Run everything
 
 ```bash
-pnpm test               # full suite: 60 guardrail tests + all pre-existing tests
+pnpm test               # full suite: 67 guardrail tests + all pre-existing tests
 pnpm test:guardrails    # just the guardrail suite
 pnpm traces             # regenerate src/mastra/public/guardrail-traces.db
 ```
@@ -84,9 +84,17 @@ Key checks (all asserted):
   — guardrail does **not** over-trigger when code was read.
 - `evaluateFalsePositive: doc-only evidence is flagged`.
 - `evaluateFalsePositive: hallucinated path (not in index) is flagged`.
+- **AST symbol cross-check** — `a cited symbol absent from the AST index is
+  flagged` (`hallucinatedSymbols`), while `a real cited symbol (REQ_09-style) is
+  NOT flagged`. Satisfies _"AST symbol references must match indexed data"_.
+- **Stub detection** — `a positive verdict grounded in a stub is flagged`
+  (`stubbedPaths`). Satisfies _"the code should really do what the agent
+  claims"_.
 
 In the trace DB, `REQ_06` has `fp_unsupported = 1` while `REQ_09` has
-`fp_unsupported = 0`.
+`fp_unsupported = 0`. (The symbol/stub checks require the live AST index, so
+they fire in the running agent; the offline trace asserts the read-grounding
+path.)
 
 ---
 
@@ -103,7 +111,11 @@ pnpm dlx tsx --test tests/guardrails/report-schema.test.ts
 Key checks: a complete report scores ≥ 0.9 and `schemaValid`; a stub report
 reports missing sections, no verdict, `schemaValid === false`, quality < 0.6; a
 `COVERED` verdict that admits "could not find evidence" raises a `consistency`
-error.
+error; and a **`COVERED`@high-score report with too few evidence items raises a
+blocking `evidence`/`score` error** (spec: _"score justification aligns with
+evidence"_) while a well-evidenced report does not. Per-dimension
+`qualityThresholds` (completeness/evidence/clarity) gate the retry alongside the
+blended `minQualityScore`.
 
 ---
 

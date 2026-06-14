@@ -95,7 +95,7 @@ pnpm start      # CLI quality gate (src/cli/run-quality-gate.ts)
 
 ```bash
 pnpm test              # all tests (guardrail + pre-existing)
-pnpm test:guardrails   # guardrail suite only (60 tests)
+pnpm test:guardrails   # guardrail suite only (67 tests)
 pnpm lint
 pnpm format:check
 ```

@@ -21,7 +21,7 @@ import { tcAILogger } from '../../../../utils/logger';
 import { astIndexerService, indexedDocumentPaths } from '../../../workspaces';
 import type { FalseNegativeGuardrailConfig } from './types';
 import { falseNegativeConfig } from './config';
-import { collectToolCallRecords, getRequirementText } from './message-inspect';
+import { buildReadContents, collectToolCallRecords, getRequirementText } from './message-inspect';
 import { summarizeToolCalls } from './tool-history';
 import { parseVerdict } from './verdict';
 import { evaluateFalseNegative } from './evidence';
@@ -53,6 +53,7 @@ export class FalseNegativeGuardrail implements Processor {
     const summary = summarizeToolCalls(records);
     const requirementText = getRequirementText(args.messageList);
     const indexedFileCount = this.fileCounter();
+    const toolResultText = [...buildReadContents(args.messageList).values()].join('\n');
 
     const result = evaluateFalseNegative({
       parsed,
@@ -60,6 +61,7 @@ export class FalseNegativeGuardrail implements Processor {
       summary,
       config: this.config,
       indexedFileCount,
+      toolResultText,
     });
 
     if (!result.shouldRetry) return args.messageList;

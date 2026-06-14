@@ -110,15 +110,21 @@ read**, and **negative verdicts must follow a thorough search**.
 
 ```
 reasons = []
-if searchCount  < minSearchAttempts        → reasons += "too few searches"
-if readCount    < minReadAttempts (1)       → reasons += "no submission_read evidence"
-if requirement names a file never read      → reasons += "unread named file(s)"
-if a domain concept was never searched      → reasons += "missed concept(s)"
+if searchCount  < minSearchAttempts          → reasons += "too few searches"
+if readCount    < minReadAttempts (1)         → reasons += "no submission_read evidence"
+if requirement names a file never read        → reasons += "unread named file(s)"
+if a domain concept was never searched         → reasons += "missed concept(s)"
+if tool output matches implementationIndicators→ reasons += "real code overlooked"
 
 shouldRetry = isNegative
             AND reasons not empty
             AND workspace NOT empty       ← dead-loop guard
 ```
+
+**Implementation indicators** (`implementationIndicators`, spec REQ1): regexes
+for `class`/`def`/`function`/route decorators/SQL DDL. If real code surfaces in
+the tool output yet the agent still concludes negative, the conclusion is
+treated as under-investigated and a retry is requested.
 
 **Domain knowledge** (`DOMAIN_KNOWLEDGE`): ~20 concepts, each with _triggers_
 (words in the requirement) and _expansions_ (literal code tokens). A concept is
@@ -155,22 +161,44 @@ with score ≥ 0.5).
 
 - `lacksCodeEvidence` — `requireCodeEvidence` and **zero** `submission_read`
   calls (the canonical false positive, e.g. `REQ_06`);
-- `docOnlyEvidence` — evidence cites code files but only documentation was read;
+- `docOnlyEvidence` — evidence cites code files but only documentation was read
+  (relaxed for documentation requirements — see §5.1);
 - `unreadClaimedPaths` — cited code files that were never read (>
   `maxUnverifiedPaths`, default 0);
 - `hallucinatedPaths` — cited paths absent from the AST index;
+- **`hallucinatedSymbols`** — cited `file:symbol` references whose **symbol** is
+  absent from `getAllSymbols()` (the file IS indexed, so the index is
+  authoritative for it). Directly satisfies the spec criterion _"AST symbol
+  references must match indexed data"_;
+- **`stubbedPaths`** — cited code that was read but `detectStubInContent` flags
+  as an unimplemented stub (empty body / `pass` / `TODO` / `NotImplemented`).
+  Satisfies _"the code subject should really do what the agent claims"_;
 - `untraceableSnippets` — code snippets not found in any read content.
+
+Each `EvidenceValidation` row also carries a `confidenceScore` (0–1) aggregating
+read-grounding + index existence, matching the spec interface.
 
 **Evidence grounding** uses `IndexView` built from `astIndexerService`
 (`getFilePaths`, `getAllSymbols`) plus the read-contents map from the message
-list, so claims are cross-referenced against _what the agent actually saw_ and
-_what the index actually contains_.
+list and an injected `isStub` detector, so claims are cross-referenced against
+_what the agent actually saw_, _what the index actually contains_, and _whether
+the code is real_. The stub detector is injected (not imported in the pure
+module) so the decision logic stays framework-free and unit-testable.
 
-**Retry feedback** lists exactly which files to read and which claims are
-unverifiable, instructing the agent to confirm the code _does what it claims_.
+**Retry feedback** lists exactly which files to read, which symbols/paths are
+unverifiable, and which cited code is a stub — instructing the agent to confirm
+the code _does what it claims_.
 
-**Non-over-triggering:** `REQ_09` (`Implemented`, 4 reads of the cited
-`backbone/models.py`) is **not** flagged — proven by `real-data.test.ts`.
+**Non-over-triggering:** `REQ_09` (`Implemented`, real reads of
+`backbone/models.py` citing the real `add_signal`/`get_signals` symbols) is
+**not** flagged — proven by `evidence.test.ts` and `real-data.test.ts`.
+
+### 5.1 Documentation requirements
+
+A requirement that is itself a documentation deliverable (e.g. _"the README must
+document X"_) is detected by `isDocRequirement`, and a doc read counts as valid
+evidence — the code-evidence demand and `docOnlyEvidence` check are relaxed so a
+correct doc-grounded `COVERED` is not wrongly retried.
 
 ---
 
@@ -184,10 +212,16 @@ Validates the conclusion against the analysis schema:
   Implementation Evidence, Constraint Verification, Coverage Assessment.
 - **Verdict + coverage score** present and parseable.
 - **Evidence count** ≥ `minEvidenceItems`.
+- **Score ↔ evidence alignment** — a `COVERED` verdict or a coverage score
+  ≥ 0.7 backed by fewer than `minEvidencePerFinding` evidence items is a
+  **blocking error** (spec: _"score justification aligns with evidence"_).
 - **Internal consistency** — a `COVERED` verdict whose justification admits "no
   evidence / not found" is a blocking error.
 - **`qualityScore`** (0–1) = 0.45·completeness + 0.35·verdict-clarity +
   0.2·evidence − 0.1·errors. Below `minQualityScore` ⇒ retry.
+- **Per-dimension thresholds** (`qualityThresholds`: `minCompleteness`,
+  `minEvidence`, `minClarity`) — failing any single dimension also triggers a
+  retry, exposing the three sub-scores the spec interface enumerates.
 - **Schema check** — the structured projection is validated with Zod
   (`analysisReportSchema`).
 
@@ -287,6 +321,6 @@ src/mastra/agents/requirement-analyzer/
 
 src/utils/providers/ollama.ts       # temperature 0 + seed (Major #4)
 scripts/generate-guardrail-traces.ts # offline LibSQL trace artifact
-tests/guardrails/*.test.ts           # 60 unit + integration + real-data tests
+tests/guardrails/*.test.ts           # 67 unit + integration + real-data tests
 src/mastra/public/guardrail-traces.db# committed LibSQL artifact
 ```

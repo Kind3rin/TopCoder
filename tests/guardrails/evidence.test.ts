@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   extractClaimedPaths,
+  extractClaimedSymbols,
   extractCodeSnippets,
   countEvidenceItems,
   evaluateFalsePositive,
@@ -147,6 +148,115 @@ test('evaluateFalsePositive: a Windows-style read path matches a POSIX citation'
   // The read (backslashes) and the citation (slashes) normalize to the same path.
   assert.equal(d.unreadClaimedPaths.length, 0);
   assert.equal(d.hasUnsupportedClaim, false);
+});
+
+// --- REQ2: AST symbol cross-check ------------------------------------------
+
+test('extractClaimedSymbols pairs File: + Symbol: rows into file:symbol refs', () => {
+  const report =
+    '**File:** `backbone/models.py`\n**Symbol:** `add_signal`\n\n' +
+    '**File:** `backbone/integrations.py`\n**Symbol:** `_get_gmail_service`';
+  const syms = extractClaimedSymbols(report);
+  assert.ok(syms.includes('backbone/models.py:add_signal'));
+  assert.ok(syms.includes('backbone/integrations.py:_get_gmail_service'));
+});
+
+test('evaluateFalsePositive: a cited symbol absent from the AST index is flagged', () => {
+  const parsed = parseVerdict('Verdict: COVERED\nOverall Coverage Score: 0.9');
+  const summary = summarizeToolCalls(
+    recordsFromUsageCalls([
+      { toolName: 'submission_read', args: { path: 'backbone/models.py' }, success: true },
+    ]),
+  );
+  const index: IndexView = {
+    files: new Set(['backbone/models.py']),
+    symbols: new Set(['backbone/models.py:add_signal']), // only add_signal exists
+    readContents: new Map([['backbone/models.py', 'def add_signal(): ...']]),
+  };
+  const d = evaluateFalsePositive({
+    parsed,
+    report: '**File:** `backbone/models.py`\n**Symbol:** `ghost_symbol`',
+    summary,
+    config: falsePositiveConfig,
+    index,
+  });
+  assert.ok(d.hallucinatedSymbols.includes('backbone/models.py:ghost_symbol'));
+  assert.equal(d.hasUnsupportedClaim, true);
+});
+
+test('evaluateFalsePositive: a real cited symbol (REQ_09-style) is NOT flagged', () => {
+  const parsed = parseVerdict('Verdict: COVERED\nOverall Coverage Score: 0.95');
+  const summary = summarizeToolCalls(
+    recordsFromUsageCalls([
+      { toolName: 'submission_read', args: { path: 'backbone/models.py' }, success: true },
+    ]),
+  );
+  const realCode = 'def add_signal(account_id):\n    conn.execute("INSERT INTO signals ...")';
+  const index: IndexView = {
+    files: new Set(['backbone/models.py']),
+    symbols: new Set(['backbone/models.py:add_signal', 'backbone/models.py:get_signals']),
+    readContents: new Map([['backbone/models.py', realCode]]),
+  };
+  const d = evaluateFalsePositive({
+    parsed,
+    // Snippet matches the read content so it is traceable.
+    report: '**File:** `backbone/models.py`\n**Symbol:** `add_signal`\n```py\n' + realCode + '\n```',
+    summary,
+    config: falsePositiveConfig,
+    index,
+  });
+  assert.equal(d.hallucinatedSymbols.length, 0);
+  assert.equal(d.untraceableSnippets, 0);
+  assert.equal(d.hasUnsupportedClaim, false);
+});
+
+// --- REQ2: stub detection ---------------------------------------------------
+
+test('evaluateFalsePositive: a positive verdict grounded in a stub is flagged', () => {
+  const parsed = parseVerdict('Verdict: COVERED\nOverall Coverage Score: 0.9');
+  const summary = summarizeToolCalls(
+    recordsFromUsageCalls([
+      { toolName: 'submission_read', args: { path: 'backbone/models.py' }, success: true },
+    ]),
+  );
+  const index: IndexView = {
+    files: new Set(['backbone/models.py']),
+    readContents: new Map([['backbone/models.py', 'def add_signal():\n    pass']]),
+    // Inject a trivial stub detector for the unit test.
+    isStub: (_p, content) => /\bpass\b|TODO|NotImplemented/.test(content),
+  };
+  const d = evaluateFalsePositive({
+    parsed,
+    report: '**File:** `backbone/models.py`\n```py\ndef add_signal():\n    pass\n```',
+    summary,
+    config: falsePositiveConfig,
+    index,
+  });
+  assert.ok(d.stubbedPaths.includes('backbone/models.py'));
+  assert.equal(d.hasUnsupportedClaim, true);
+});
+
+// --- REQ1: implementation indicators ----------------------------------------
+
+test('evaluateFalseNegative: MISSING while tool output shows real code is flagged', () => {
+  const parsed = parseVerdict('Verdict: MISSING\nOverall Coverage Score: 0.1');
+  const summary = summarizeToolCalls(
+    recordsFromUsageCalls([
+      { toolName: 'submission_search', args: { query: 'signal' }, success: true },
+      { toolName: 'submission_search', args: { query: 'account' }, success: true },
+      { toolName: 'submission_read', args: { path: 'backbone/models.py' }, success: true },
+    ]),
+  );
+  const result = evaluateFalseNegative({
+    parsed,
+    requirementText: 'Capture intent signals linked to accounts',
+    summary,
+    config: falseNegativeConfig,
+    indexedFileCount: 50,
+    toolResultText: 'def add_signal(account_id):\n    conn.execute("INSERT INTO signals ...")',
+  });
+  assert.ok(result.reasons.some((r) => /implementation indicators/i.test(r)));
+  assert.equal(result.shouldRetry, true);
 });
 
 test('evaluateFalseNegative: MISSING with zero reads should retry', () => {
