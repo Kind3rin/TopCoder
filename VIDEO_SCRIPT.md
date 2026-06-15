@@ -68,8 +68,9 @@ Point at:
 
 ## 3. The two production failures, caught (1:15 – 2:15)
 
-Open `tests/guardrails/real-data.test.ts` (or `evidence.test.ts`) and narrate
-the two canonical cases from `test-data/`:
+Open `tests/guardrails/real-data-false-positive.test.ts` /
+`tests/guardrails/real-data-false-negative.test.ts` (or `evidence.test.ts`) and
+narrate the two canonical cases from `test-data/`:
 
 - **False positive REQ_06** — "COVERED @0.95 with **zero** `submission_read`
   calls. The false-positive guardrail flags `lacksCodeEvidence` and aborts with
@@ -81,7 +82,7 @@ the two canonical cases from `test-data/`:
 Run just these:
 
 ```bash
-pnpm dlx tsx --test tests/guardrails/real-data.test.ts
+pnpm dlx tsx --test tests/guardrails/real-data-false-negative.test.ts tests/guardrails/real-data-false-positive.test.ts
 ```
 
 ---

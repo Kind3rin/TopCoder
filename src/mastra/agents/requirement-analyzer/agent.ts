@@ -19,10 +19,12 @@ import { requirementAnalyzerAgentMemory } from './memory';
 import {
     OutputQualityProcessor,
     ToolResultManager,
+    // REQ_01 (CONSTR_01_1): the False-Negative guardrail is a processor and is
+    // imported from its canonical location, ./processors.
+    FalseNegativeGuardrail,
 } from './processors';
 import {
     ContextWindowGuardrail,
-    FalseNegativeGuardrail,
     FalsePositiveGuardrail,
     OutputQualityVerificationGuardrail,
     ResultConsistencyGuardrail,

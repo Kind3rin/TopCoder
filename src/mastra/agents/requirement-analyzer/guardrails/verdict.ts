@@ -107,7 +107,17 @@ export function quantizeScore(score: number, quantum: number): number {
   return Math.round(q * 1e6) / 1e6;
 }
 
-/** Whether two scores agree within an absolute tolerance. */
+/**
+ * Whether two coverage scores agree within an absolute tolerance.
+ *
+ * Used by the Result Consistency guardrail to compare the score of a fresh run
+ * against the score remembered from a previous run of the SAME requirement. The
+ * scores are clamped to [0,1] first, then compared by absolute difference, so
+ * e.g. `scoresAgree(0.72, 0.75, 0.1) === true`. The tolerance is configurable
+ * via `consistencyConfig.scoreTolerance` (env `CONSISTENCY_SCORE_TOLERANCE`,
+ * default 0.1) — values within it are treated as the same verdict, so small
+ * model jitter does not count as an inconsistency.
+ */
 export function scoresAgree(a: number, b: number, tolerance: number): boolean {
   return Math.abs(clamp01(a) - clamp01(b)) <= tolerance;
 }

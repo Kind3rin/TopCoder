@@ -16,7 +16,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FalseNegativeGuardrail } from '../../src/mastra/agents/requirement-analyzer/guardrails/false-negative-processor.ts';
+import { FalseNegativeGuardrail } from '../../src/mastra/agents/requirement-analyzer/processors/false-negative-processor.ts';
 import { FalsePositiveGuardrail } from '../../src/mastra/agents/requirement-analyzer/guardrails/false-positive-processor.ts';
 import { OutputQualityVerificationGuardrail } from '../../src/mastra/agents/requirement-analyzer/guardrails/output-quality-processor.ts';
 import { ResultConsistencyGuardrail } from '../../src/mastra/agents/requirement-analyzer/guardrails/consistency-processor.ts';

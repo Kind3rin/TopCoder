@@ -9,7 +9,10 @@ import { buildAllRequirementPrompts } from "../agents/requirement-analyzer/promp
 import { ScoringDistillerSchema, type ScoringDistillerOutput } from "../agents/scoring-distiller/instructions";
 
 // Configuration
-const DEFAULT_TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes default
+// REQ_05 — Performance: per-requirement analysis must complete within 90 s.
+// The default enforces that hard limit; it can be tuned down (never above) via
+// REQUIREMENT_ANALYZER_TIMEOUT_MS for slower models/hardware.
+const DEFAULT_TIMEOUT_MS = 90 * 1000; // 90 seconds (REQ_05 per-requirement cap)
 const ITERATION_TIMEOUT_MS = parseInt(process.env.REQUIREMENT_ANALYZER_TIMEOUT_MS || '', 10) || DEFAULT_TIMEOUT_MS;
 const SCORING_TIMEOUT_MS = parseInt(process.env.SCORING_DISTILLER_TIMEOUT_MS || '', 10) || 60_000; // 1 minute for scoring
 const MAX_RETRIES = 1;

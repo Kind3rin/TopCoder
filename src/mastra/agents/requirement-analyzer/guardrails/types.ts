@@ -167,6 +167,15 @@ export interface FalseNegativeDetection {
   summary: ToolCallSummary;
 }
 
+/**
+ * The verification record for ONE piece of evidence cited in a report (a
+ * `file:symbol` reference or code snippet). The False-Positive guardrail builds
+ * one of these per claimed citation and aggregates them: a positive verdict is
+ * only trusted when its evidence was actually read (`wasActuallyRead`), points
+ * at real code (`isCode`, `existsInIndex`), and the cited snippet is traceable
+ * back to the file (`snippetTraceable`). `confidenceScore` (0..1) rolls these
+ * checks into a single number used by the guardrail's decision logic.
+ */
 export interface EvidenceValidation {
   /** Aliased as `claimedFilePath` in the spec interface. */
   claimedPath: string;

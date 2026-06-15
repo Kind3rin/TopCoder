@@ -100,8 +100,10 @@ read**, and **negative verdicts must follow a thorough search**.
 
 ## 4. Guardrail #1 — False-Negative Minimization
 
-**Where:** `false-negative-processor.ts` → `evidence.ts:evaluateFalseNegative`,
-`domain-synonyms.ts:analyzeMissedSearches`.
+**Where:** `processors/false-negative-processor.ts`
+(per REQ_01 constraint `[CONSTR_01_1]` — the False-Negative guardrail is a
+*processor* and lives under `processors/`) → `guardrails/evidence.ts:evaluateFalseNegative`,
+`guardrails/domain-synonyms.ts:analyzeMissedSearches`.
 
 **Trigger:** conclusion step whose verdict is `MISSING`/`PARTIAL` (or score ≤
 `negativeScoreThreshold`, default 0.5).
@@ -191,7 +193,8 @@ the code _does what it claims_.
 
 **Non-over-triggering:** `REQ_09` (`Implemented`, real reads of
 `backbone/models.py` citing the real `add_signal`/`get_signals` symbols) is
-**not** flagged — proven by `evidence.test.ts` and `real-data.test.ts`.
+**not** flagged — proven by `evidence.test.ts` and
+`real-data-false-positive.test.ts`.
 
 ### 5.1 Documentation requirements
 
@@ -304,13 +307,17 @@ by the dedup step that precedes it.
 src/mastra/agents/requirement-analyzer/
 ├─ agent.ts                         # wires processors + tools (+ determinism)
 ├─ options.ts                       # activeTools incl. suggest_searches, verify_evidence
+├─ processors/
+│  ├─ index.ts                      # barrel (processors)
+│  ├─ false-negative-processor.ts   # Major #1  (REQ_01 / CONSTR_01_1: lives in processors/)
+│  ├─ output-quality.ts             # empty-response guard
+│  └─ tools-result-manager.ts       # tool-result dedup/cache
 ├─ guardrails/
-│  ├─ index.ts                      # barrel
+│  ├─ index.ts                      # barrel (re-exports FalseNegative for compat)
 │  ├─ types.ts  config.ts  path-utils.ts  verdict.ts
 │  ├─ tool-history.ts  message-inspect.ts  step-utils.ts
 │  ├─ domain-synonyms.ts  evidence.ts  report-schema.ts
 │  ├─ context-window.ts  consistency.ts
-│  ├─ false-negative-processor.ts   # Major #1
 │  ├─ false-positive-processor.ts   # Major #2
 │  ├─ output-quality-processor.ts   # Major #3
 │  ├─ consistency-processor.ts      # Major #4

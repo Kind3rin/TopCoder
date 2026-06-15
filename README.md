@@ -38,7 +38,7 @@ false-positive and `REQ_15` false-negative cases.
 
 | #   | Guardrail                       | Stage        | Where                                                             |
 | --- | ------------------------------- | ------------ | ----------------------------------------------------------------- |
-| 1   | **False-Negative Minimization** | output       | `guardrails/false-negative-processor.ts`                          |
+| 1   | **False-Negative Minimization** | output       | `processors/false-negative-processor.ts` (logic: `guardrails/evidence.ts`) |
 | 2   | **False-Positive Prevention**   | output       | `guardrails/false-positive-processor.ts`                          |
 | 3   | **Output Quality Verification** | output       | `guardrails/output-quality-processor.ts`                          |
 | 4   | **Result Consistency**          | model + output | `providers/ollama.ts`, `guardrails/consistency-processor.ts`     |

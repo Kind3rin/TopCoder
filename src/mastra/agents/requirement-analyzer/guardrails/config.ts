@@ -89,6 +89,9 @@ export const falsePositiveConfig: FalsePositiveGuardrailConfig = {
 export const outputQualityConfig: OutputQualityGuardrailConfig = {
   requiredSections: DEFAULT_REQUIRED_SECTIONS,
   minEvidenceItems: envInt('OQ_MIN_EVIDENCE_ITEMS', 1),
+  // Default 2: a positive finding must cite at least two traceable evidence
+  // items. One citation can be coincidental; two is the smallest corroborating
+  // set. Override via OQ_MIN_EVIDENCE_PER_FINDING.
   minEvidencePerFinding: envInt('OQ_MIN_EVIDENCE_PER_FINDING', 2),
   minQualityScore: envFloat('OQ_MIN_QUALITY_SCORE', 0.6),
   qualityThresholds: {

@@ -48,7 +48,7 @@ calls; missed domain synonyms / unread named files trigger a retry; empty
 workspaces do not loop.
 
 ```bash
-pnpm dlx tsx --test tests/guardrails/evidence.test.ts tests/guardrails/domain-synonyms.test.ts tests/guardrails/real-data.test.ts
+pnpm dlx tsx --test tests/guardrails/evidence.test.ts tests/guardrails/domain-synonyms.test.ts tests/guardrails/real-data-false-negative.test.ts
 ```
 
 Key checks (all asserted):
@@ -73,7 +73,7 @@ has `fn_should_retry = 1`.
 paths/symbols must exist; snippets must be traceable.
 
 ```bash
-pnpm dlx tsx --test tests/guardrails/evidence.test.ts tests/guardrails/real-data.test.ts
+pnpm dlx tsx --test tests/guardrails/evidence.test.ts tests/guardrails/real-data-false-positive.test.ts
 ```
 
 Key checks (all asserted):

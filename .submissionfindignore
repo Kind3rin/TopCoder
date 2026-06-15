@@ -5,3 +5,9 @@ dist
 .DS_Store
 .npm
 .git
+# Test submission fixtures (third-party code + an unrelated architecture.md
+# that is NOT part of this guardrail submission). Excluded so reviewers read
+# the canonical root-level architecture.md, README.md and Validation.md.
+workspace/submission
+test-data/false-NEGATIVE-artifact.zip
+test-data/false-NEGATIVE-submission.zip

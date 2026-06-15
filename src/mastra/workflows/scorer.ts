@@ -6,7 +6,9 @@ import { ScorerSchema, type ScorerOutput } from "../agents/scorer/instructions";
 import { ScoringDistillerSchema } from "../agents/scoring-distiller/instructions";
 
 // Configuration
-const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes default
+// REQ_05 — Performance: per-requirement scoring must complete within 90 s.
+// The default enforces that hard limit; tune down (never above) via SCORER_TIMEOUT_MS.
+const DEFAULT_TIMEOUT_MS = 90 * 1000; // 90 seconds (REQ_05 per-requirement cap)
 const SCORER_TIMEOUT_MS = parseInt(process.env.SCORER_TIMEOUT_MS || '', 10) || DEFAULT_TIMEOUT_MS;
 const MAX_RETRIES = 1;
 const MAX_CONCURRENT_SCORERS = parseInt(process.env.MAX_CONCURRENT_SCORERS || '', 10) || 2;

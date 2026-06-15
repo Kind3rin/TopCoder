@@ -8,6 +8,21 @@
  * requests a retry with field-level, actionable feedback.
  *
  * This complements the lighter `OutputQualityProcessor` (empty-response only).
+ *
+ * Key config (all in guardrails/config.ts, env-overridable):
+ *  - `minEvidencePerFinding` — minimum traceable evidence items required to
+ *    back a POSITIVE finding. Default **2** (env `OQ_MIN_EVIDENCE_PER_FINDING`):
+ *    one citation can be a fluke, two is the smallest set that corroborates.
+ *  - `minEvidenceItems` — minimum evidence overall (default 1).
+ *  - `minQualityScore` / `qualityThresholds` — blended and per-dimension floors.
+ *
+ * Retry mechanism: this is an output-STEP processor that fires only on the
+ * conclusion step. When the report is unsafe it calls `args.abort(feedback,
+ * { retry: true })`, which discards the step and re-runs it with the feedback
+ * appended — the model self-corrects instead of returning a bad report. Retries
+ * are bounded by `maxStructureRetries` (default 1, env `OQ_MAX_STRUCTURE_RETRIES`)
+ * and by the agent-level `maxProcessorRetries`; once exhausted the report is
+ * accepted as-is (logged) so a run can never dead-loop.
  */
 
 import type {

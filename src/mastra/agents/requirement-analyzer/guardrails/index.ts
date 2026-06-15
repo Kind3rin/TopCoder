@@ -15,7 +15,10 @@
  */
 
 // Processors
-export { FalseNegativeGuardrail } from './false-negative-processor';
+// NOTE: FalseNegativeGuardrail (REQ_01) is implemented under ../processors/ per
+// constraint [CONSTR_01_1]. It is re-exported here for backward-compatible
+// imports; the canonical location is ../processors/false-negative-processor.ts.
+export { FalseNegativeGuardrail } from '../processors/false-negative-processor';
 export { FalsePositiveGuardrail } from './false-positive-processor';
 export { OutputQualityVerificationGuardrail } from './output-quality-processor';
 export { ResultConsistencyGuardrail } from './consistency-processor';

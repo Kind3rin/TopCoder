@@ -62,7 +62,7 @@ comandi sono **copia-incolla**. Niente da dire: il testo a schermo spiega tutto.
 | 1 | CAPTION 1 (intro) | *(facoltativo)* apri `architecture.md` per 5 sec |
 | 2 | CAPTION 2 | `corepack pnpm test:guardrails` |
 | 2b | CAPTION 2b | `corepack pnpm exec tsx scripts/generate-guardrail-traces.ts` |
-| 3 | CAPTION 3 | `corepack pnpm exec tsx --test tests/guardrails/real-data.test.ts` |
+| 3 | CAPTION 3 | `corepack pnpm exec tsx --test tests/guardrails/real-data-false-negative.test.ts tests/guardrails/real-data-false-positive.test.ts` |
 | 4 | CAPTION 4 | `corepack pnpm exec tsx --test tests/guardrails/evidence.test.ts` |
 | 5 | CAPTION 5 | `corepack pnpm exec tsx --test tests/guardrails/processor-cascade.test.ts` |
 | 6 | CAPTION 6 | `corepack pnpm dev` → browser (vedi sotto) |
