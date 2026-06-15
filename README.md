@@ -78,9 +78,21 @@ Guardrail tunables (all optional, env-overridable — see `guardrails/config.ts`
 `FN_MIN_SEARCH_ATTEMPTS`, `FN_MIN_READ_ATTEMPTS`, `FN_NEGATIVE_SCORE_THRESHOLD`,
 `FN_MAX_RETRIES`, `FN_EMPTY_WORKSPACE_FILES`, `FP_REQUIRE_CODE_EVIDENCE`,
 `FP_MIN_EVIDENCE_LENGTH`, `FP_MAX_UNVERIFIED_PATHS`, `FP_MAX_RETRIES`,
-`OQ_MIN_EVIDENCE_ITEMS`, `OQ_MIN_QUALITY_SCORE`, `OQ_MAX_STRUCTURE_RETRIES`,
-`CONSISTENCY_SCORE_QUANTUM`, `CONSISTENCY_SCORE_TOLERANCE`,
-`CONSISTENCY_MAX_RETRIES`, `CONTEXT_RESERVE_TOKENS`.
+`OQ_MIN_EVIDENCE_ITEMS`, `OQ_MIN_EVIDENCE_PER_FINDING`, `OQ_MIN_QUALITY_SCORE`,
+`OQ_MAX_STRUCTURE_RETRIES`, `CONSISTENCY_SCORE_QUANTUM`,
+`CONSISTENCY_SCORE_TOLERANCE`, `CONSISTENCY_MAX_RETRIES`, `CONTEXT_RESERVE_TOKENS`.
+
+### Result Consistency parameters (REQ_04)
+
+| Variable                     | Default | Meaning                                                                                                  |
+| ---------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `CONSISTENCY_SCORE_QUANTUM`  | `0.05`  | Grid the coverage score is rounded to, so tiny wording-driven score drift collapses to the same value.   |
+| `CONSISTENCY_SCORE_TOLERANCE`| `0.1`   | Max absolute score delta still treated as "the same result" when comparing a fresh run to a previous one. Scores within ±0.1 (and the same verdict) are consistent; beyond it, drift is logged. |
+| `CONSISTENCY_MAX_RETRIES`    | `1`     | Guardrail-triggered retries to reconcile a verdict↔score mismatch before the conclusion is accepted.     |
+
+`OQ_MIN_EVIDENCE_PER_FINDING` (default `2`) is the minimum traceable evidence
+items required to back a positive finding — one citation can be coincidental,
+two is the smallest corroborating set.
 
 ## Test-data setup
 

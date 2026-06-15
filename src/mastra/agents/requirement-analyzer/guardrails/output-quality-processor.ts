@@ -46,6 +46,18 @@ export class OutputQualityVerificationGuardrail implements Processor {
   }
 
   processOutputStep(args: ProcessOutputStepArgs): ProcessorMessageResult {
+    try {
+      return this.evaluate(args);
+    } catch (err) {
+      // Fail-open: never let a guardrail error abort the analysis step.
+      tcAILogger.error(`[${this.id}] Unexpected error — passing step through`, {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return args.messageList;
+    }
+  }
+
+  private evaluate(args: ProcessOutputStepArgs): ProcessorMessageResult {
     const text = args.text ?? '';
     if (!isConclusionStep(text, args.toolCalls)) return args.messageList;
 

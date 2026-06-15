@@ -18,6 +18,7 @@
 import type { ConsistencyGuardrailConfig, ParsedVerdict, Verdict } from './types';
 import { consistencyConfig } from './config';
 import { quantizeScore, scoresAgree, scoreToVerdict } from './verdict';
+import { tcAILogger } from '../../../../utils/logger';
 
 export interface CanonicalResult {
   verdict: Verdict;
@@ -97,13 +98,28 @@ export function evaluateConsistency(
   };
 }
 
-/** Whether two runs are consistent: same verdict and score within tolerance. */
+/**
+ * Whether two runs are consistent: same verdict AND scores within
+ * `config.scoreTolerance` (see `scoresAgree`). This is the cross-run comparison
+ * the Result Consistency guardrail performs between a fresh run and a previous
+ * run of the same requirement. The decision is logged for observability.
+ */
 export function resultsAreConsistent(
   a: CanonicalResult,
   b: CanonicalResult,
   config: ConsistencyGuardrailConfig = consistencyConfig,
 ): boolean {
-  return a.verdict === b.verdict && scoresAgree(a.score, b.score, config.scoreTolerance);
+  const consistent =
+    a.verdict === b.verdict && scoresAgree(a.score, b.score, config.scoreTolerance);
+  if (!consistent) {
+    tcAILogger.warn('[consistency] Cross-run result drift detected', {
+      previous: a,
+      current: b,
+      scoreTolerance: config.scoreTolerance,
+      scoreDelta: Math.abs(a.score - b.score),
+    });
+  }
+  return consistent;
 }
 
 function defaultScoreForVerdict(verdict: Verdict): number {

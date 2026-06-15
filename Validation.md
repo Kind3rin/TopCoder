@@ -73,8 +73,12 @@ has `fn_should_retry = 1`.
 paths/symbols must exist; snippets must be traceable.
 
 ```bash
-pnpm dlx tsx --test tests/guardrails/evidence.test.ts tests/guardrails/real-data-false-positive.test.ts
+pnpm dlx tsx --test tests/guardrails/evidence.test.ts tests/guardrails/false-positive.test.ts tests/guardrails/real-data-false-positive.test.ts
 ```
+
+`false-positive.test.ts` imports and drives the real
+`FalsePositiveGuardrail` processor (`processOutputStep`) AND the pure
+`evaluateFalsePositive` logic, including a malformed-input guard test.
 
 Key checks (all asserted):
 
@@ -105,8 +109,12 @@ non-empty; verdict/score present; evidence sufficient; verdict↔evidence
 consistency.
 
 ```bash
-pnpm dlx tsx --test tests/guardrails/report-schema.test.ts
+pnpm dlx tsx --test tests/guardrails/report-schema.test.ts tests/guardrails/output-quality.test.ts
 ```
+
+`output-quality.test.ts` imports and drives the real
+`OutputQualityVerificationGuardrail` processor (`processOutputStep`) AND the pure
+`validateReportStructure` logic, including a malformed-input guard test.
 
 Key checks: a complete report scores ≥ 0.9 and `schemaValid`; a stub report
 reports missing sections, no verdict, `schemaValid === false`, quality < 0.6; a
@@ -136,6 +144,30 @@ corrective retry — and accepts once `CONSISTENCY_MAX_RETRIES` is reached (no
 loop), asserted in `processor-cascade.test.ts`. Determinism at the source is
 configured in `src/utils/providers/ollama.ts` (`temperature: 0`, `top_k: 1`,
 fixed `seed`).
+
+---
+
+### Requirement 6 — Unit Tests for All New Guardrails
+
+Every guardrail has a dedicated unit suite that **imports its real
+implementation** (the processor adapter AND its pure logic), plus an integration
+cascade. Run the full set:
+
+```bash
+pnpm test:guardrails
+```
+
+| Guardrail            | Dedicated suite(s)                                                        | Imports the real processor?            |
+| -------------------- | ------------------------------------------------------------------------- | -------------------------------------- |
+| False-Negative (#1)  | `real-data-false-negative.test.ts`, `processor-cascade.test.ts`           | `FalseNegativeGuardrail` (processors/) |
+| False-Positive (#2)  | `false-positive.test.ts`, `real-data-false-positive.test.ts`, cascade     | `FalsePositiveGuardrail`               |
+| Output Quality (#3)  | `output-quality.test.ts`, `report-schema.test.ts`, cascade                | `OutputQualityVerificationGuardrail`   |
+| Result Consistency (#4) | `consistency.test.ts`, cascade                                         | `ResultConsistencyGuardrail`           |
+
+Each `*-processor` is exercised through `processOutputStep`, and the pure logic
+(`evaluateFalsePositive`, `validateReportStructure`, `evaluateConsistency`,
+`evaluateFalseNegative`) has direct assertions including malformed-input guards.
+78 tests total, all passing.
 
 ---
 

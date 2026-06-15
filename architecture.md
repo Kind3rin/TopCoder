@@ -328,6 +328,8 @@ src/mastra/agents/requirement-analyzer/
 
 src/utils/providers/ollama.ts       # temperature 0 + seed (Major #4)
 scripts/generate-guardrail-traces.ts # offline LibSQL trace artifact
-tests/guardrails/*.test.ts           # 67 unit + integration + real-data tests
+tests/guardrails/*.test.ts           # 78 unit + integration + real-data tests
+                                     #   per-guardrail suites import the real
+                                     #   processors; processor-harness.ts shared
 src/mastra/public/guardrail-traces.db# committed LibSQL artifact
 ```

@@ -7,6 +7,29 @@ import type { OutputIssue, OutputValidation } from './types';
 import { analysisReportSchema } from './types';
 import { countEvidenceItems } from './evidence';
 import { parseVerdict } from './verdict';
+import { tcAILogger } from '../../../../utils/logger';
+
+/** A defensive empty result returned when the report input is unusable. */
+function emptyValidation(reason: string): OutputValidation {
+  tcAILogger.warn(`[output-quality] ${reason}; treating report as structurally invalid`);
+  return {
+    schemaValid: false,
+    sectionsPresent: [],
+    sectionsMissing: [],
+    evidenceCount: 0,
+    qualityScore: 0,
+    hasVerdict: false,
+    hasScore: false,
+    issues: [
+      {
+        severity: 'error',
+        field: 'report',
+        message: reason,
+        suggestion: 'Emit a complete Markdown report with all required sections.',
+      },
+    ],
+  };
+}
 
 /** Whether a section heading is present AND has non-whitespace body text. */
 function sectionPresentAndNonEmpty(report: string, section: string): boolean {
@@ -32,11 +55,19 @@ export function validateReportStructure(
   minEvidenceItems: number,
   minEvidencePerFinding = minEvidenceItems,
 ): OutputValidation {
+  // Defensive guards: never throw on malformed input — a guardrail that crashes
+  // would take down the whole analysis step. An unusable report is simply
+  // reported as structurally invalid (which triggers the normal retry path).
+  if (typeof report !== 'string' || report.trim().length === 0) {
+    return emptyValidation('Report is missing, empty or not a string');
+  }
+  const sections = Array.isArray(requiredSections) ? requiredSections : [];
+
   const issues: OutputIssue[] = [];
   const sectionsPresent: string[] = [];
   const sectionsMissing: string[] = [];
 
-  for (const section of requiredSections) {
+  for (const section of sections) {
     if (sectionPresentAndNonEmpty(report, section)) {
       sectionsPresent.push(section);
     } else {
@@ -114,7 +145,7 @@ export function validateReportStructure(
   }
 
   const qualityScore = computeQualityScore({
-    sectionRatio: requiredSections.length ? sectionsPresent.length / requiredSections.length : 1,
+    sectionRatio: sections.length ? sectionsPresent.length / sections.length : 1,
     hasVerdict,
     hasScore,
     evidenceCount,

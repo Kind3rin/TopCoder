@@ -26,68 +26,11 @@ import {
   outputQualityConfig,
   consistencyConfig,
 } from '../../src/mastra/agents/requirement-analyzer/guardrails/config.ts';
+import { makeStepRunner, type StubToolCall } from './processor-harness.ts';
 
-// --- minimal Mastra message-list / args stubs -------------------------------
-
-interface StubToolCall {
-  toolName: string;
-  args?: Record<string, unknown>;
-  result?: unknown;
-}
-
-/** Build a fake message list exposing the `get.all.db()` accessor + a user msg. */
-function stubMessageList(requirement: string, calls: StubToolCall[]) {
-  const messages: any[] = [
-    { id: 'u', role: 'user', content: { parts: [{ type: 'text', text: requirement }] } },
-  ];
-  calls.forEach((c, i) => {
-    messages.push({
-      id: `t${i}`,
-      role: 'assistant',
-      content: {
-        parts: [
-          {
-            type: 'tool-invocation',
-            toolInvocation: {
-              state: 'result',
-              toolName: c.toolName,
-              toolCallId: `call-${i}`,
-              args: c.args ?? {},
-              result: c.result ?? {},
-            },
-          },
-        ],
-      },
-    });
-  });
-  return { get: { all: { db: () => messages } } };
-}
-
-/** Run a processor's processOutputStep and capture whether it aborted. */
-function runStep(
-  processor: { processOutputStep: (a: any) => unknown },
-  opts: { text: string; requirement?: string; calls?: StubToolCall[]; retryCount: number },
-) {
-  let aborted = false;
-  let abortReason = '';
-  const args = {
-    text: opts.text,
-    toolCalls: [],
-    retryCount: opts.retryCount,
-    stepNumber: 1,
-    usage: {},
-    systemMessages: [],
-    steps: [],
-    state: {},
-    messageList: stubMessageList(opts.requirement ?? 'Requirement under test', opts.calls ?? []),
-    abort: (reason: string) => {
-      aborted = true;
-      abortReason = reason;
-    },
-  };
-  processor.processOutputStep(args);
-  return { aborted, abortReason };
-}
+// The message-list / args stubs live in processor-harness.ts (shared with the
+// per-guardrail unit suites).
+const runStep = makeStepRunner();
 
 // --- False-Negative ---------------------------------------------------------
 

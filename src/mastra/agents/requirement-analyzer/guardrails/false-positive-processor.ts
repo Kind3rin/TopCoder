@@ -45,6 +45,19 @@ export class FalsePositiveGuardrail implements Processor {
   }
 
   processOutputStep(args: ProcessOutputStepArgs): ProcessorMessageResult {
+    try {
+      return this.evaluate(args);
+    } catch (err) {
+      // Fail-open: a guardrail must never crash the analysis step. On any
+      // unexpected error we log and let the conclusion through unchanged.
+      tcAILogger.error(`[${this.id}] Unexpected error — passing step through`, {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return args.messageList;
+    }
+  }
+
+  private evaluate(args: ProcessOutputStepArgs): ProcessorMessageResult {
     const text = args.text ?? '';
     if (!isConclusionStep(text, args.toolCalls)) return args.messageList;
 

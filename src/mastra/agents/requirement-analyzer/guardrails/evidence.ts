@@ -17,6 +17,7 @@ import type {
 import { classifyFile, isCodeFile, looksLikePath, normalizePath, pathWasRead } from './path-utils';
 import { analyzeMissedSearches } from './domain-synonyms';
 import { isNegativeConclusion, isPositiveConclusion } from './verdict';
+import { tcAILogger } from '../../../../utils/logger';
 
 // ============================================================================
 // Extraction
@@ -148,7 +149,29 @@ export function isDocRequirement(requirementText: string): boolean {
  * `submission_read` calls, or citing files/symbols that were never read (and,
  * when an index is provided, do not exist).
  */
+/** A safe, all-negative detection used when the input is unusable. */
+function emptyFalsePositiveDetection(): FalsePositiveDetection {
+  return {
+    hasUnsupportedClaim: false,
+    lacksCodeEvidence: false,
+    docOnlyEvidence: false,
+    unreadClaimedPaths: [],
+    hallucinatedPaths: [],
+    hallucinatedSymbols: [],
+    stubbedPaths: [],
+    untraceableSnippets: 0,
+    evidence: [],
+  };
+}
+
 export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveDetection {
+  // Defensive guards: malformed input must never crash the guardrail. Without a
+  // parseable report or a tool-call summary there is nothing to ground, so we
+  // return an all-negative detection (the guardrail simply does not fire).
+  if (!input || typeof input.report !== 'string' || !input.summary) {
+    tcAILogger.warn('[false-positive] Missing report/summary — skipping evaluation');
+    return emptyFalsePositiveDetection();
+  }
   const { parsed, report, summary, config, index } = input;
   const docRequirement = isDocRequirement(input.requirementText ?? '');
 
@@ -252,6 +275,20 @@ export function evaluateFalsePositive(input: FalsePositiveInput): FalsePositiveD
       hallucinatedSymbols.length > 0 ||
       stubbedPaths.length > 0 ||
       untraceableSnippets > 0);
+
+  // Observability: log when a positive verdict is rejected and why, so the
+  // guardrail's decisions are traceable in production logs.
+  if (hasUnsupportedClaim) {
+    tcAILogger.warn('[false-positive] Unsupported positive verdict detected', {
+      lacksCodeEvidence,
+      docOnlyEvidence,
+      unreadClaimedPaths: unreadClaimedPaths.length,
+      hallucinatedPaths: hallucinatedPaths.length,
+      hallucinatedSymbols: hallucinatedSymbols.length,
+      stubbedPaths: stubbedPaths.length,
+      untraceableSnippets,
+    });
+  }
 
   return {
     hasUnsupportedClaim,
